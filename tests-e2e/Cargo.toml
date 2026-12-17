@@ -9,7 +9,10 @@ description = "Black-box tests and benchmarks of the built binary. Uses no crate
 
 [dependencies]
 serde_json.workspace = true
+serde.workspace = true
 tempfile.workspace = true
+# Peak memory and CPU time of one child. The standard library does not report them.
+wait4 = "0.2"
 
 [lints]
 workspace = true
