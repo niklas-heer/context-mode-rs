@@ -306,8 +306,19 @@ impl<'a> Scan<'a> {
         self.run(at, usize::MAX, accept)
     }
 
+    /// A limit may cut a character in two, which then is left out.
     fn slice(&self, range: &Range<usize>) -> &'a str {
-        self.text.get(range.clone()).unwrap_or_default()
+        let end = self.text.floor_char_boundary(range.end);
+        self.text.get(range.start..end).unwrap_or_default()
+    }
+
+    /// Whether there is nothing but a list mark, a comment sign or a quote between the start of the line and `at`.
+    fn begins_line(&self, at: usize) -> bool {
+        let bytes = self.text.as_bytes().get(..at).unwrap_or_default();
+        let mut before = bytes.iter().rev().take(256);
+        before
+            .find(|b| !b" \t-#\"'".contains(b))
+            .is_none_or(|b| *b == b'\n')
     }
 
     fn secret_at(&mut self, at: usize, groups: u8) -> Option<Secret> {
@@ -337,7 +348,7 @@ impl<'a> Scan<'a> {
                 let body = at + token.start.len();
                 let end = self.run(body, PROBE, token.body);
                 let fits = token.len.contains(&(end - body));
-                let has_digit = self.slice(&(body..end)).bytes().any(|b| b.is_ascii_digit());
+                let has_digit = has_digit(self.slice(&(body..end)));
                 (!inside_word && fits && has_digit).then(|| Secret {
                     range: at..self.rest(end, token.body),
                     kind: token.kind,
@@ -359,8 +370,7 @@ impl<'a> Scan<'a> {
             let start = at + BEARER.len();
             let accept = |b| dotted(b) || matches!(b, b'+' | b'/' | b'=' | b'~');
             let range = start..self.run(start, PROBE, accept);
-            let has_digit = self.slice(&range).bytes().any(|b| b.is_ascii_digit());
-            (range.len() >= 20 && has_digit).then(|| Secret {
+            (range.len() >= 20 && has_digit(self.slice(&range))).then(|| Secret {
                 range: start..self.rest(range.end, accept),
                 kind: "authorization",
             })
@@ -525,10 +535,7 @@ impl<'a> Scan<'a> {
         let stops = |b: u8| b.is_ascii_whitespace() || b"\"'`;&|)<>,\\".contains(&b);
         let range = value..self.run(value, PROBE, |b| !stops(b));
         let found = self.slice(&range);
-        let line = self.text.get(..start)?.rsplit('\n').next().unwrap_or_default();
-        let is_key = tight
-            || line.trim_matches([' ', '\t', '-', '#', '"', '\'']).is_empty()
-            || line.ends_with(['"', '\'']);
+        let is_key = tight || matches!(self.before(start), Some(b'"' | b'\'')) || self.begins_line(start);
         let fits = if environment {
             !found.starts_with(['-', '/', '~', '.']) && !is_small_number(found, kind)
         } else {
@@ -541,9 +548,14 @@ impl<'a> Scan<'a> {
     }
 }
 
+/// Plain words have no digit, but they are not that long either.
+fn has_digit(value: &str) -> bool {
+    value.bytes().any(|b| b.is_ascii_digit()) || value.len() + 4 > PROBE
+}
+
 /// Whether a value behind a secret name is more than a word of code or prose.
 fn looks_secret(value: &str, kind: &str, quoted: bool) -> bool {
-    let has_digit = value.bytes().any(|b| b.is_ascii_digit());
+    let has_digit = has_digit(value);
     if value.contains([' ', '(', '[', '{']) {
         return false;
     }

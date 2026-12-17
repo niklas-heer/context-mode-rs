@@ -108,6 +108,7 @@ const CURL: Spec = Spec {
         "variable",
     ],
     stop_at_operand: false,
+    assignments: false,
 };
 
 fn curl(args: &[Arg]) -> Option<Http> {
@@ -186,6 +187,7 @@ fn wget(args: &[Arg]) -> Option<Http> {
             "load-cookies",
         ],
         stop_at_operand: false,
+        assignments: false,
     };
     let parsed = options::parse(args, spec);
     let document = parsed.value(&["O", "output-document"])?;
@@ -222,6 +224,7 @@ fn httpie(args: &[Arg]) -> Option<Http> {
             "verify",
         ],
         stop_at_operand: false,
+        assignments: false,
     };
     let parsed = options::parse(args, spec);
     let no_body = parsed.has(&[
@@ -361,6 +364,7 @@ pub fn filter<'a>(name: &str, args: &'a [Arg]) -> Option<Filter<'a>> {
         short,
         long,
         stop_at_operand: false,
+        assignments: false,
     };
     let whole = |files| Filter {
         files,
@@ -437,6 +441,7 @@ fn ends<'a>(name: &str, args: &'a [Arg]) -> Filter<'a> {
             short: "ncs",
             long: &["lines", "bytes", "sleep-interval", "pid"],
             stop_at_operand: false,
+            assignments: false,
         },
     );
     let bytes = parsed.value(&["c", "bytes"]);
@@ -477,6 +482,7 @@ fn sed(args: &[Arg]) -> Filter<'_> {
             short: "efl",
             long: &["expression", "file", "line-length"],
             stop_at_operand: false,
+            assignments: false,
         },
     );
     let given = parsed.value(&["e", "expression"]).map(str::to_owned);

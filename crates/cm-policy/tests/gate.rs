@@ -109,6 +109,13 @@ fn hk4_shell_rules_see_every_command_in_a_line() {
         "env -iS 'FOO=1 git' push origin",
         "env --split-string=git push",
         "env -u git -S git push",
+        "env - git push",
+        "env -i 1X=1 FOO-BAR=2 git push",
+        "env --un X git push",
+        "env --split='-i git' push",
+        "sudo FOO=1 -u root git push",
+        "sudo --close-from 3 git push",
+        "timeout --sig KILL 5 git push",
         "rtk proxy git push",
         "f() { git push; }; f",
         "if true; then git push; fi",
@@ -244,6 +251,12 @@ fn hk3_a_link_does_not_lead_around_a_path_rule() {
         "env -S 'cat ; deep/secrets/key'",
         "env -S 'cat deep/sec\\\\rets/key deep/secrets\"/\"key'",
         "sudo -D deep/secrets cat key",
+        "sudo FOO=1 -D deep/secrets cat key",
+        "env --chd=deep/secrets cat key",
+        "env -S '--chd deep/secrets cat key'",
+        "env --split='-C deep/secrets cat key'",
+        "env -S '-C deep/secrets - cat key'",
+        "env -S '-C deep/secrets 1X=1 cat key'",
     ] {
         assert!(is_denied(&world, shell(command)), "{command}");
     }
@@ -548,6 +561,11 @@ fn hk12_a_long_secret_goes_as_a_whole() {
         format!("bearer {long} Bearer {long}"),
         format!("https://me:{long}@example.com"),
         format!("ghp_{long}"),
+        // The only digit, or a character of two bytes, stands where the decision has been made.
+        format!("ghp_{}1", "A".repeat(513)),
+        format!("api_key={}1", "a".repeat(520)),
+        format!("PASSWORD={}ésecret", "a".repeat(511)),
+        format!("Authorization: {}ésecret", "a".repeat(511)),
         format!("eyJhbGciOiJIUzI1NiJ9.{long}.{long}"),
     ] {
         let redacted = engine.redact(&format!("before\n{text}\nafter")).text;
@@ -576,6 +594,9 @@ fn hk12_time_grows_with_the_length_only() {
         "eyJhbG.",
         "Authorization: ",
         "token=",
+        "token=1 ",
+        "token: a ",
+        "- - - # token: a ",
     ] {
         let text = part.repeat(262_144 / part.len());
         let start = std::time::Instant::now();

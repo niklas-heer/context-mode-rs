@@ -27,6 +27,7 @@ fn wrapper(name: &str) -> Option<(Spec, usize)> {
         short,
         long,
         stop_at_operand: true,
+        assignments: name == "sudo",
     };
     let found = match name {
         "sudo" | "doas" => (
@@ -41,11 +42,17 @@ fn wrapper(name: &str) -> Option<(Spec, usize)> {
                     "role",
                     "type",
                     "other-user",
+                    "chroot",
+                    "close-from",
+                    "command-timeout",
                 ],
             ),
             0,
         ),
-        "env" => (spec("uCPSa", &["unset", "chdir", "split-string", "argv0"]), 0),
+        "env" => (
+            spec("uCPSa", &["unset", "chdir", "split-string", "argv0", "env0-from"]),
+            0,
+        ),
         "nohup" | "setsid" | "builtin" | "unbuffer" | "chronic" | "coproc" | "command" => (spec("", &[]), 0),
         "time" => (spec("fo", &["format", "output"]), 0),
         "nice" => (spec("n", &["adjustment"]), 0),
@@ -83,6 +90,7 @@ pub fn open(name: &str, args: &[Arg]) -> Vec<Opened> {
                 short: "cgGsw",
                 long: &["command", "group", "shell"],
                 stop_at_operand: false,
+                assignments: false,
             };
             let parsed = options::parse(rest, spec);
             let script = parsed.value(&["c", "command"]);
@@ -163,9 +171,14 @@ fn plain(name: &str, rest: &[Arg]) -> Option<Opened> {
         return Some(Opened::Script(words.concat().join(" ")));
     }
     let mut start = parsed.first_operand? + skip;
-    while matches!(name, "env" | "sudo" | "doas") && rest.get(start).is_some_and(|a| is_assignment(a.text()))
-    {
-        start += 1;
+    if matches!(name, "env" | "sudo" | "doas") {
+        // A single dash is the option `-i` of `env`. Each argument with an equals sign is a variable, whatever its name.
+        start += usize::from(rest.get(start).is_some_and(|a| a.text() == "-"));
+        start += rest
+            .iter()
+            .skip(start)
+            .take_while(|a| a.text().contains('='))
+            .count();
     }
     (start < rest.len()).then_some(Opened::Inner(start + 1))
 }
@@ -231,6 +244,7 @@ fn shell(rest: &[Arg]) -> Option<Opened> {
         short: "oO",
         long: &["rcfile", "init-file"],
         stop_at_operand: true,
+        assignments: false,
     };
     let parsed = options::parse(rest, spec);
     let operand = parsed.first_operand.and_then(|i| rest.get(i));
@@ -269,11 +283,4 @@ fn nested_arguments(args: &[Arg]) -> Vec<Opened> {
 
 fn join(args: &[Arg]) -> String {
     args.iter().map(Arg::text).collect::<Vec<_>>().join(" ")
-}
-
-pub fn is_assignment(text: &str) -> bool {
-    text.split_once('=').is_some_and(|(name, _)| {
-        name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-            && name.bytes().next().is_some_and(|b| !b.is_ascii_digit())
-    })
 }

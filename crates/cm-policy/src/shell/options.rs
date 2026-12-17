@@ -23,6 +23,22 @@ pub struct Spec {
     pub long: &'static [&'static str],
     /// Everything after the first operand belongs to the operand.
     pub stop_at_operand: bool,
+    /// `NAME=value` may stand between the options.
+    pub assignments: bool,
+}
+
+impl Spec {
+    /// The long option that takes a value and that `name` means. GNU programs accept a shortened name.
+    fn full_name<'a>(&self, name: &'a str) -> &'a str
+    where
+        Self: 'a,
+    {
+        let mut fits = self.long.iter().filter(|long| long.starts_with(name));
+        match fits.next() {
+            Some(long) if self.stop_at_operand && !self.long.contains(&name) => long,
+            _ => name,
+        }
+    }
 }
 
 impl Options<'_> {
@@ -73,6 +89,9 @@ pub fn parse(args: &[Arg], spec: Spec) -> Options<'_> {
         out.ends.resize(out.given.len(), index);
         let text = arg.text();
         let is_option = text.len() > 1 && text.starts_with('-') && !only_operands;
+        if !is_option && !only_operands && spec.assignments && !text.starts_with('/') && text.contains('=') {
+            continue;
+        }
         if !is_option {
             out.first_operand.get_or_insert(index);
             out.operands.push(arg);
@@ -84,6 +103,7 @@ pub fn parse(args: &[Arg], spec: Spec) -> Options<'_> {
                 Some((name, value)) => (name, Some(value.to_owned())),
                 None => (long, None),
             };
+            let name = spec.full_name(name);
             if value.is_none() && spec.long.contains(&name) {
                 value = rest.next().map(|(_, a)| a.text().to_owned());
             }
