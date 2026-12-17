@@ -75,7 +75,7 @@ all numbers and the differences between the programs.
 
 ## Limits
 
-- **No real model has used it yet.** Claude Code and Codex ran with it against a fake model server. For the other nine agents, the tests send
+- **No real model has used it yet.** Claude Code, Codex and Pi ran with it against a fake model server. For the other eight agents, the tests send
   events in the format that each vendor documents. [docs/adapters.md](docs/adapters.md) lists what was checked and what is assumed.
 - **Only Linux is tested.** On macOS and Windows, only Morrow code can run in `ctx_execute`.
 - **A run in the sandbox starts slower than a plain process.** A search right after a very large result waits until that result is indexed.
