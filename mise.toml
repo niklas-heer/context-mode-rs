@@ -16,7 +16,7 @@ run = "cargo build --release"
 
 [tasks.bench]
 description = "Hook and search latency, with the Node package as a black-box reference when available"
-run = "cargo run --release -p tests-e2e --bin bench"
+run = "cargo run --release -p tests-e2e --bin bench --"
 
 [tasks.clean-debug]
 run = "cargo clean --profile dev"
