@@ -1,0 +1,178 @@
+/// The interface between context-mode-rs and a policy.
+///
+/// Every text in these records is redacted before the policy sees it. A policy can only make the built-in rules
+/// stricter: the program still applies the user's deny rules, path checks and sandbox limits afterwards.
+
+/// How the caller can get stored output back.
+pub enum Route {
+    /// It can call the ctx tools.
+    Tools,
+    /// It has a shell, where `context-mode-rs` is a command.
+    Shell,
+    /// It can only read files.
+    Read,
+    /// It has no way back.
+    Unreachable,
+}
+
+/// The names the caller uses for our tools.
+pub record ToolNames {
+    execute: String,
+    index: String,
+    search: String,
+}
+
+/// An HTTP reply body that a command prints.
+pub record Http {
+    /// The address, when the command holds it.
+    url: Option<String>,
+    /// A plain GET of a public address, so `ctx_index` can repeat it.
+    plain_get: Bool,
+}
+
+pub record ShellCall {
+    /// At most 4,096 bytes.
+    command: String,
+    /// The command as arguments of `context-mode-rs run --`.
+    quoted: String,
+    /// The shell text was understood. The facts below are empty when it was not.
+    parsed: Bool,
+    /// Every simple command, also inside `sudo`, `bash -c`, `$( )` and functions. At most 64.
+    commands: List<String>,
+    http: Option<Http>,
+    /// Gradle, Maven or sbt, when the log of a build is printed.
+    build: Option<String>,
+    /// Files that are printed whole.
+    dumps: List<String>,
+    /// The output is a range of a file that was asked for by line or byte numbers.
+    bounded_read: Bool,
+}
+
+pub record ReadCall {
+    path: String,
+    /// Last part of the path.
+    name: String,
+    /// In lower case, without the dot.
+    extension: String,
+    /// The call sets an offset or a limit.
+    bounded: Bool,
+}
+
+pub record FetchCall {
+    url: String,
+    host: String,
+    /// The host is in `fetch.allow_hosts` or is always allowed.
+    allowed: Bool,
+}
+
+pub enum Call {
+    Shell(ShellCall),
+    Read(ReadCall),
+    Fetch(FetchCall),
+    /// Pattern and path.
+    Search(String, String),
+    /// Changed files.
+    Edit(List<String>),
+    /// One of our own tools, such as `ctx_purge`.
+    Own(String),
+    /// Server and tool.
+    Mcp(String, String),
+    Other,
+}
+
+pub record PreFacts {
+    agent: String,
+    /// Name of the tool as the agent wrote it.
+    tool: String,
+    call: Call,
+    route: Route,
+    tools: ToolNames,
+    /// The agent can replace the output of this call afterwards.
+    can_replace: Bool,
+    /// The agent can ask its user.
+    can_ask: Bool,
+}
+
+pub enum PreDecision {
+    Allow,
+    /// Rule name, and a reason for the model.
+    Deny(String, String),
+    Ask(String, String),
+}
+
+pub record PostFacts {
+    agent: String,
+    tool: String,
+    call: Call,
+    route: Route,
+    bytes: Int,
+    lines: Int,
+    exit_code: Option<Int>,
+    is_error: Bool,
+    /// False when the result holds images or other parts that are not text.
+    text_only: Bool,
+    can_replace: Bool,
+    instruction_file: Bool,
+    /// This output was replaced before in this session and then read back.
+    lost_bet: Bool,
+    /// The built-in rules permit a replacement. `Replace` becomes `Store` when this is false.
+    may_replace: Bool,
+}
+
+pub enum PostDecision {
+    Keep,
+    /// Store it and leave the result as it is.
+    Store,
+    /// Rule name, and the largest excerpt in bytes.
+    Replace(String, Int),
+}
+
+/// A pattern in the syntax of Rust's `regex` crate. Every match becomes `[redacted:<name>]`.
+pub record RedactionRule {
+    name: String,
+    pattern: String,
+}
+
+pub record SandboxRequest {
+    language: String,
+    /// Commands of shell code, as in `ShellCall`.
+    commands: List<String>,
+    network: Bool,
+    write: Bool,
+}
+
+/// What the run may do. The program never grants more than the user's config allows.
+pub record SandboxGrant {
+    run: Bool,
+    network: Bool,
+    write: Bool,
+    /// Shown when the run or an access is refused.
+    reason: String = "",
+}
+
+/// Integer weights of the state block after a compaction.
+pub record Weights {
+    error: Int,
+    decision: Int,
+    prompt: Int,
+    edit: Int,
+    index: Int,
+    half_life_turns: Int,
+}
+
+/// Size of a regular file in bytes, or `None` when there is no such file.
+pub extern fn file_size(path: String) -> Option<Int>
+
+/// Decide before a tool runs.
+expect pub fn pre_tool(f: PreFacts) -> PreDecision uses [host.file_size]
+
+/// Decide what happens with a result.
+expect pub pure fn post_tool(f: PostFacts) -> PostDecision
+
+/// Patterns in addition to the built-in ones.
+expect pub pure fn redactions() -> List<RedactionRule>
+
+/// Decide about a run of `ctx_execute` or `ctx_batch`.
+expect pub pure fn sandbox(r: SandboxRequest) -> SandboxGrant
+
+expect pub pure fn weights() -> Weights

@@ -1,0 +1,535 @@
+//! The redaction floor (HK-12). Finds secrets and replaces them with `[redacted:<kind>]`.
+//!
+//! The scan is written by hand and not a set of regular expressions. A hook is a new process for each event, and
+//! compiling the expressions would cost more than the scan of a usual event. One pass looks for the first three bytes
+//! of each marker. Only where they match does a rule look closer.
+
+use std::ops::Range;
+
+use cm_core::policy::Redacted;
+
+/// A secret format with a fixed start.
+struct Token {
+    start: &'static str,
+    kind: &'static str,
+    /// Bytes allowed after the start.
+    body: fn(u8) -> bool,
+    /// Number of bytes in the body. It must also hold a digit, which keeps out plain words.
+    len: Range<usize>,
+}
+
+const fn alnum(b: u8) -> bool {
+    b.is_ascii_alphanumeric()
+}
+
+const fn url_safe(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
+}
+
+const fn upper_alnum(b: u8) -> bool {
+    b.is_ascii_uppercase() || b.is_ascii_digit()
+}
+
+const fn dotted(b: u8) -> bool {
+    url_safe(b) || b == b'.'
+}
+
+const fn token(
+    start: &'static str,
+    kind: &'static str,
+    body: fn(u8) -> bool,
+    fewest: usize,
+    most: usize,
+) -> Token {
+    Token {
+        start,
+        kind,
+        body,
+        len: fewest..most + 1,
+    }
+}
+
+const LONG: usize = 4_096;
+
+const TOKENS: [Token; 42] = [
+    token("AKIA", "aws-key", upper_alnum, 16, 16),
+    token("ASIA", "aws-key", upper_alnum, 16, 16),
+    token("ABIA", "aws-key", upper_alnum, 16, 16),
+    token("ACCA", "aws-key", upper_alnum, 16, 16),
+    token("github_pat_", "github-token", url_safe, 40, LONG),
+    token("ghp_", "github-token", alnum, 30, LONG),
+    token("gho_", "github-token", alnum, 30, LONG),
+    token("ghu_", "github-token", alnum, 30, LONG),
+    token("ghs_", "github-token", dotted, 30, LONG),
+    token("ghr_", "github-token", alnum, 30, LONG),
+    token("glpat-", "gitlab-token", dotted, 20, LONG),
+    token("gldt-", "gitlab-token", url_safe, 20, LONG),
+    token("glrt-", "gitlab-token", url_safe, 20, LONG),
+    token("glptt-", "gitlab-token", url_safe, 20, LONG),
+    token("glcbt-", "gitlab-token", url_safe, 20, LONG),
+    token("xoxb-", "slack-token", url_safe, 20, LONG),
+    token("xoxp-", "slack-token", url_safe, 20, LONG),
+    token("xoxa-", "slack-token", url_safe, 20, LONG),
+    token("xoxr-", "slack-token", url_safe, 20, LONG),
+    token("xoxs-", "slack-token", url_safe, 20, LONG),
+    token("xoxe-", "slack-token", url_safe, 20, LONG),
+    token("xapp-", "slack-token", url_safe, 20, LONG),
+    token("hooks.slack.com/services/", "slack-webhook", slack_path, 20, LONG),
+    token("AIza", "google-key", url_safe, 35, 35),
+    token("GOCSPX-", "google-secret", url_safe, 20, LONG),
+    token("ya29.", "google-token", dotted, 20, LONG),
+    token("sk_live_", "stripe-key", alnum, 16, LONG),
+    token("sk_test_", "stripe-key", alnum, 16, LONG),
+    token("rk_live_", "stripe-key", alnum, 16, LONG),
+    token("rk_test_", "stripe-key", alnum, 16, LONG),
+    token("whsec_", "stripe-key", alnum, 20, LONG),
+    token("sk-ant-", "anthropic-key", url_safe, 20, LONG),
+    token("sk-proj-", "openai-key", url_safe, 20, LONG),
+    token("sk-svcacct-", "openai-key", url_safe, 20, LONG),
+    token("sk-admin-", "openai-key", url_safe, 20, LONG),
+    token("sk-or-v1-", "api-key", url_safe, 20, LONG),
+    token("sk-", "api-key", alnum, 32, LONG),
+    token("npm_", "npm-token", alnum, 36, LONG),
+    token("pypi-", "pypi-token", url_safe, 50, LONG),
+    token("hf_", "huggingface-token", alnum, 30, LONG),
+    token("dop_v1_", "digitalocean-token", alnum, 60, LONG),
+    token("AGE-SECRET-KEY-1", "age-key", upper_alnum, 50, 70),
+];
+
+const fn slack_path(b: u8) -> bool {
+    alnum(b) || b == b'/'
+}
+
+/// Ends of names whose value is a secret, with the kind. Compared in lower case with `-` as `_`.
+const SECRET_NAMES: [(&str, &str); 14] = [
+    ("password", "password"),
+    ("passwd", "password"),
+    ("passphrase", "password"),
+    ("_pwd", "password"),
+    ("secret", "secret"),
+    ("token", "token"),
+    ("api_key", "key"),
+    ("apikey", "key"),
+    ("access_key", "key"),
+    ("private_key", "key"),
+    ("encryption_key", "key"),
+    ("signing_key", "key"),
+    ("credential", "secret"),
+    ("credentials", "secret"),
+];
+
+/// Values that stand for a secret without being one.
+const PLACEHOLDERS: [&str; 24] = [
+    "string",
+    "password",
+    "passwd",
+    "pass",
+    "secret",
+    "token",
+    "text",
+    "null",
+    "none",
+    "nil",
+    "true",
+    "false",
+    "undefined",
+    "example",
+    "required",
+    "optional",
+    "redacted",
+    "hidden",
+    "bearer",
+    "basic",
+    "number",
+    "boolean",
+    "unset",
+    "empty",
+];
+
+const KEY_BLOCK: &str = "-----BEGIN";
+const URL: &str = "://";
+const JWT: &str = "eyJ";
+const AUTHORIZATION: &str = "uthorization";
+const BEARER: &str = "earer ";
+
+const NAME: u8 = 1 << 7;
+const OTHER: u8 = 1 << 6;
+
+/// For each of four neighbouring bytes, the groups of markers that have the byte at that place.
+struct Screen([[u8; 256]; 4]);
+
+static SCREEN: Screen = Screen::new();
+
+impl Screen {
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "runs in the compiler, where a bad index is an error"
+    )]
+    const fn new() -> Self {
+        let mut screen = Self([[0; 256]; 4]);
+        let mut i = 0;
+        while i < TOKENS.len() {
+            screen.add(TOKENS[i].start, 1 << (i % 6), false);
+            i += 1;
+        }
+        let others = [KEY_BLOCK, URL, JWT, AUTHORIZATION, BEARER];
+        i = 0;
+        while i < others.len() {
+            screen.add(others[i], OTHER, false);
+            i += 1;
+        }
+        // The last four bytes of every secret name.
+        let names = [
+            "word", "sswd", "rase", "_pwd", "-pwd", "cret", "oken", "_key", "-key", "ikey", "tial", "ials",
+        ];
+        i = 0;
+        while i < names.len() {
+            screen.add(names[i], NAME, true);
+            i += 1;
+        }
+        screen
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "runs in the compiler, where a bad index is an error"
+    )]
+    const fn add(&mut self, marker: &str, group: u8, any_case: bool) {
+        let bytes = marker.as_bytes();
+        let mut place = 0;
+        while place < 4 {
+            if place < bytes.len() {
+                self.0[place][bytes[place] as usize] |= group;
+                if any_case {
+                    self.0[place][bytes[place].to_ascii_uppercase() as usize] |= group;
+                }
+            } else {
+                let mut b = 0;
+                while b < 256 {
+                    self.0[place][b] |= group;
+                    b += 1;
+                }
+            }
+            place += 1;
+        }
+    }
+
+    /// Groups whose marker can start with these four bytes.
+    fn groups(&self, window: [u8; 4]) -> u8 {
+        let [first, second, third, fourth] = &self.0;
+        let [a, b, c, d] = window.map(usize::from);
+        let at = |table: &[u8; 256], i: usize| table.get(i).copied().unwrap_or(0);
+        at(first, a) & at(second, b) & at(third, c) & at(fourth, d)
+    }
+}
+
+struct Secret {
+    range: Range<usize>,
+    kind: &'static str,
+}
+
+struct Scan<'a> {
+    text: &'a str,
+    /// No `-----END` follows, so there is no need to look again.
+    no_key_end: bool,
+}
+
+pub fn redact(text: &str) -> Redacted {
+    let mut out = String::new();
+    let mut copied = 0;
+    let mut hits = 0;
+    let mut scan = Scan {
+        text,
+        no_key_end: false,
+    };
+    for (at, window) in text.as_bytes().array_windows::<4>().enumerate() {
+        let groups = SCREEN.groups(*window);
+        if groups == 0 || at < copied {
+            continue;
+        }
+        let Some(secret) = scan.secret_at(at, groups) else {
+            continue;
+        };
+        if secret.range.start < copied || secret.range.is_empty() {
+            continue;
+        }
+        out.push_str(text.get(copied..secret.range.start).unwrap_or_default());
+        out.push_str("[redacted:");
+        out.push_str(secret.kind);
+        out.push(']');
+        copied = secret.range.end;
+        hits += 1;
+    }
+    if hits == 0 {
+        return Redacted {
+            text: text.to_owned(),
+            hits,
+        };
+    }
+    out.push_str(text.get(copied..).unwrap_or_default());
+    Redacted { text: out, hits }
+}
+
+impl<'a> Scan<'a> {
+    fn byte(&self, at: usize) -> Option<u8> {
+        self.text.as_bytes().get(at).copied()
+    }
+
+    fn before(&self, at: usize) -> Option<u8> {
+        at.checked_sub(1).and_then(|i| self.byte(i))
+    }
+
+    fn from(&self, at: usize) -> &'a str {
+        self.text.get(at..).unwrap_or_default()
+    }
+
+    /// End of the run of accepted bytes that starts at `at`, at most `most` long.
+    fn run(&self, at: usize, most: usize, accept: impl Fn(u8) -> bool) -> usize {
+        let bytes = self.text.as_bytes().get(at..).unwrap_or_default();
+        at + bytes.iter().take(most).take_while(|b| accept(**b)).count()
+    }
+
+    fn slice(&self, range: &Range<usize>) -> &'a str {
+        self.text.get(range.clone()).unwrap_or_default()
+    }
+
+    fn secret_at(&mut self, at: usize, groups: u8) -> Option<Secret> {
+        if groups & NAME != 0
+            && let Some(secret) = self.named_value(at + 4)
+        {
+            return Some(secret);
+        }
+        if groups & OTHER != 0
+            && let Some(secret) = self.other(at)
+        {
+            return Some(secret);
+        }
+        if groups & !(NAME | OTHER) != 0 {
+            return self.token(at);
+        }
+        None
+    }
+
+    fn token(&self, at: usize) -> Option<Secret> {
+        let inside_word = self.before(at).is_some_and(alnum);
+        let rest = self.from(at);
+        TOKENS
+            .iter()
+            .filter(|t| rest.starts_with(t.start))
+            .find_map(|token| {
+                let body = at + token.start.len();
+                let end = self.run(body, LONG, token.body);
+                let fits = token.len.contains(&(end - body));
+                let has_digit = self.slice(&(body..end)).bytes().any(|b| b.is_ascii_digit());
+                (!inside_word && fits && has_digit).then_some(Secret {
+                    range: at..end,
+                    kind: token.kind,
+                })
+            })
+    }
+
+    fn other(&mut self, at: usize) -> Option<Secret> {
+        let rest = self.from(at);
+        if rest.starts_with(KEY_BLOCK) {
+            self.key_block(at)
+        } else if rest.starts_with(URL) {
+            self.url_user(at + URL.len())
+        } else if rest.starts_with(JWT) {
+            self.jwt(at)
+        } else if rest.starts_with(AUTHORIZATION) {
+            self.authorization(at + AUTHORIZATION.len())
+        } else if rest.starts_with(BEARER) {
+            let start = at + BEARER.len();
+            let range = start..self.run(start, LONG, |b| {
+                dotted(b) || matches!(b, b'+' | b'/' | b'=' | b'~')
+            });
+            let has_digit = self.slice(&range).bytes().any(|b| b.is_ascii_digit());
+            (range.len() >= 20 && has_digit).then_some(Secret {
+                range,
+                kind: "authorization",
+            })
+        } else {
+            None
+        }
+    }
+
+    fn key_block(&mut self, at: usize) -> Option<Secret> {
+        let rest = self.from(at);
+        let header = rest.get(KEY_BLOCK.len()..)?.split("-----").next()?;
+        if header.len() > 40 || !header.contains("PRIVATE KEY") {
+            return None;
+        }
+        let end = if self.no_key_end {
+            None
+        } else {
+            rest.find("-----END").and_then(|from| {
+                let tail = rest.get(from + 8..)?;
+                Some(at + from + 8 + tail.find("-----")? + 5)
+            })
+        };
+        self.no_key_end |= end.is_none();
+        // A block that was cut off ends with its last line of base64.
+        let end = end.unwrap_or_else(|| {
+            let is_key = |line: &&str| {
+                let line = line.trim();
+                let encoded = |b: u8| alnum(b) || matches!(b, b'+' | b'/' | b'=' | b'\\');
+                !line.is_empty() && (line.starts_with(KEY_BLOCK) || line.bytes().all(encoded))
+            };
+            at + rest
+                .split_inclusive('\n')
+                .take_while(is_key)
+                .map(str::len)
+                .sum::<usize>()
+        });
+        Some(Secret {
+            range: at..end,
+            kind: "private-key",
+        })
+    }
+
+    /// `scheme://user:password@host`. The user name stays.
+    fn url_user(&self, start: usize) -> Option<Secret> {
+        let stops = |b: u8| b.is_ascii_whitespace() || b"/?#@\"'<>`)\\".contains(&b);
+        let end = self.run(start, 512, |b| !stops(b));
+        if self.byte(end) != Some(b'@') {
+            return None;
+        }
+        let user = self.slice(&(start..end));
+        if let Some((name, password)) = user.split_once(':') {
+            return (!is_placeholder(password)).then_some(Secret {
+                range: start + name.len() + 1..end,
+                kind: "url-password",
+            });
+        }
+        let is_token = user.len() >= 20 && user.bytes().any(|b| b.is_ascii_digit());
+        (is_token && !is_placeholder(user)).then_some(Secret {
+            range: start..end,
+            kind: "url-token",
+        })
+    }
+
+    fn jwt(&self, at: usize) -> Option<Secret> {
+        if self.before(at).is_some_and(url_safe) {
+            return None;
+        }
+        let end = self.run(at, 65_536, dotted);
+        let (header, rest) = self.slice(&(at..end)).split_once('.')?;
+        (header.len() >= 10 && rest.len() >= 20).then_some(Secret {
+            range: at..end,
+            kind: "jwt",
+        })
+    }
+
+    /// `Authorization: Bearer …` in a header, in JSON or in an assignment.
+    fn authorization(&self, end: usize) -> Option<Secret> {
+        let (mut start, _) = self.separator(end)?;
+        start += usize::from(matches!(self.byte(start), Some(b'"' | b'\'' | b'`')));
+        let word = self.run(start, 40, url_safe);
+        if self.byte(word) == Some(b' ') {
+            start = word + 1;
+        }
+        let range = start..self.run(start, LONG, |b| {
+            !b.is_ascii_whitespace() && !b"\"'`\\".contains(&b)
+        });
+        (range.len() >= 8 && !is_placeholder(self.slice(&range)) && !self.slice(&range).contains('('))
+            .then_some(Secret {
+                range,
+                kind: "authorization",
+            })
+    }
+
+    /// Start of the value behind `=`, `:` or `=>`, and whether the separator is written without spaces.
+    fn separator(&self, at: usize) -> Option<(usize, bool)> {
+        let spaces = |at| self.run(at, 16, |b| b == b' ' || b == b'\t');
+        let name_end = at + usize::from(matches!(self.byte(at), Some(b'"' | b'\'')));
+        let sign = spaces(name_end);
+        let after = match (self.byte(sign), self.byte(sign + 1)) {
+            (Some(b'='), Some(b'=')) | (Some(b':'), Some(b':')) => return None,
+            (Some(b'='), Some(b'>')) | (Some(b':'), Some(b'=')) => sign + 2,
+            (Some(b'=' | b':'), _) => sign + 1,
+            _ => return None,
+        };
+        let value = spaces(after);
+        Some((
+            value,
+            sign == at && value == after && self.byte(sign) == Some(b'='),
+        ))
+    }
+
+    /// `NAME=value`, `"name": "value"`, `name: value` and `--name value`.
+    fn named_value(&self, end: usize) -> Option<Secret> {
+        let is_name = |b: u8| alnum(b) || b == b'_' || b == b'-';
+        if self
+            .byte(end)
+            .is_some_and(|b| is_name(b) || b == b'(' || b == b'.')
+        {
+            return None;
+        }
+        let bytes = self.text.as_bytes().get(..end)?;
+        let start = end - bytes.iter().rev().take(64).take_while(|b| is_name(**b)).count();
+        let name = self.text.get(start..end)?;
+        let folded = name.to_ascii_lowercase().replace('-', "_");
+        let (_, kind) = SECRET_NAMES.into_iter().find(|(n, _)| folded.ends_with(n))?;
+        let flag = name.starts_with("--");
+
+        let (value, tight) = match self.separator(end) {
+            Some(found) => found,
+            None if flag && self.byte(end) == Some(b' ') => (end + 1, true),
+            None => return None,
+        };
+        // A shell or environment assignment. Everything behind it is the value.
+        let environment = tight && (flag || !name.bytes().any(|b| b.is_ascii_lowercase()));
+        if let Some(quote @ (b'"' | b'\'' | b'`')) = self.byte(value) {
+            let range = value + 1..self.run(value + 1, LONG, |b| b != quote && b != b'\n');
+            let closed = self.byte(range.end) == Some(quote);
+            let found = self.slice(&range);
+            let fits = (environment && !is_small_number(found, kind)) || looks_secret(found, kind, true);
+            return (closed && fits && !is_placeholder(found)).then_some(Secret { range, kind });
+        }
+        let stops = |b: u8| b.is_ascii_whitespace() || b"\"'`;&|)<>,\\".contains(&b);
+        let range = value..self.run(value, LONG, |b| !stops(b));
+        let found = self.slice(&range);
+        let line = self.text.get(..start)?.rsplit('\n').next().unwrap_or_default();
+        let is_key = tight
+            || line.trim_matches([' ', '\t', '-', '#', '"', '\'']).is_empty()
+            || line.ends_with(['"', '\'']);
+        let fits = if environment {
+            !found.starts_with(['-', '/', '~', '.']) && !is_small_number(found, kind)
+        } else {
+            is_key && looks_secret(found, kind, false)
+        };
+        (fits && !is_placeholder(found)).then_some(Secret { range, kind })
+    }
+}
+
+/// Whether a value behind a secret name is more than a word of code or prose.
+fn looks_secret(value: &str, kind: &str, quoted: bool) -> bool {
+    let has_digit = value.bytes().any(|b| b.is_ascii_digit());
+    if value.contains([' ', '(', '[', '{']) {
+        return false;
+    }
+    match (kind, quoted) {
+        ("password", true) => value.len() >= 4,
+        ("password", false) => value.len() >= 6 && has_digit && !value.contains('.'),
+        (_, true) => value.len() >= 8 && (has_digit || value.len() >= 24) && !value.contains("://"),
+        (_, false) => value.len() >= 12 && has_digit && !value.contains(['.', ':']),
+    }
+}
+
+/// `MAX_TOKEN=4096` is a setting.
+fn is_small_number(value: &str, kind: &str) -> bool {
+    kind != "password" && value.len() <= 6 && value.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn is_placeholder(value: &str) -> bool {
+    let folded = value.to_ascii_lowercase();
+    let filler = value
+        .bytes()
+        .all(|b| matches!(b, b'*' | b'x' | b'X' | b'.' | b'-' | b'_'));
+    let reference = value.starts_with(['$', '<', '{', '%'])
+        || folded.starts_with("[redacted")
+        || folded.starts_with("your")
+        || folded.starts_with("process.env")
+        || folded.starts_with("os.environ");
+    value.is_empty() || filler || reference || PLACEHOLDERS.contains(&folded.as_str())
+}

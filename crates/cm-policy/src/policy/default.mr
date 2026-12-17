@@ -1,0 +1,262 @@
+/// The built-in policy of context-mode-rs.
+///
+/// Keep long output out of the context: name a better call before a tool runs, or store the result and show an
+/// excerpt after it ran.
+
+import host
+
+import host { Call, FetchCall, Http, PostDecision, PostFacts, PreDecision, PreFacts, ReadCall, Route, ShellCall }
+
+/// An unbounded read of a larger file is denied.
+const READ_LIMIT: Int = 16384
+
+/// A larger result may be replaced by an excerpt.
+const REPLACE_TRIGGER: Int = 4096
+
+/// Largest excerpt in a replacement.
+const REPLACE_BUDGET: Int = 256
+
+/// Files that agents show in their own way.
+const RENDERED: List<String> = [
+    "png",
+    "jpg",
+    "jpeg",
+    "gif",
+    "webp",
+    "bmp",
+    "ico",
+    "tif",
+    "tiff",
+    "heic",
+    "avif",
+    "pdf",
+    "ipynb",
+]
+
+/// Files that tell the agent how to work. It needs them whole.
+const INSTRUCTIONS: List<String> = [
+    "CLAUDE.md",
+    "CLAUDE.local.md",
+    "AGENTS.md",
+    "AGENTS.override.md",
+    "GEMINI.md",
+    "QWEN.md",
+    "SKILL.md",
+    "copilot-instructions.md",
+    ".cursorrules",
+]
+
+pub fn pre_tool(f: PreFacts) -> PreDecision uses [host.file_size] {
+    if f.route == Route::Unreachable {
+        return PreDecision::Allow
+    }
+    match f.call {
+        Call::Fetch(fetch) => web_fetch(f, fetch),
+        Call::Read(read) => large_read(f, read),
+        Call::Shell(shell) => shell_call(f, shell),
+        Call::Own(tool) => own_tool(f, tool),
+        _ => PreDecision::Allow,
+    }
+}
+
+/// These two delete data or change the agent's settings.
+pure fn own_tool(f: PreFacts, tool: String) -> PreDecision {
+    let destructive = tool == "ctx_purge" || tool == "ctx_upgrade"
+    if destructive && f.can_ask {
+        PreDecision::Ask("destructive_tool", f"{tool} can delete stored data or change settings.")
+    } else {
+        PreDecision::Allow
+    }
+}
+
+pure fn web_fetch(f: PreFacts, fetch: FetchCall) -> PreDecision {
+    if fetch.allowed {
+        return PreDecision::Allow
+    }
+    let url = fetch.url.to_json()
+    match f.route {
+        Route::Tools => PreDecision::Deny(
+            "web_fetch",
+            f"The page can be long, so index it first: {f.tools.index}(url: {url}). " + f"Then ask for what you need with {f.tools.search}(queries: [\"…\"]).",
+        ),
+        Route::Shell => PreDecision::Deny(
+            "web_fetch",
+            f"The page can be long, so store it first: context-mode-rs run -- curl -sSL {url}. " + "Then ask for what you need: context-mode-rs search <query>.",
+        ),
+        _ => PreDecision::Allow,
+    }
+}
+
+pure fn passes_whole(name: String, extension: String) -> Bool {
+    RENDERED.contains(extension) || INSTRUCTIONS.contains(name) || name.ends_with(".instructions.md")
+}
+
+fn large_read(f: PreFacts, read: ReadCall) -> PreDecision uses [host.file_size] {
+    if read.bounded || passes_whole(read.name, read.extension) {
+        return PreDecision::Allow
+    }
+    match host.file_size(read.path) {
+        Some(size) if size > READ_LIMIT => too_large(f, "large_read", read.path, size),
+        _ => PreDecision::Allow,
+    }
+}
+
+pure fn too_large(f: PreFacts, rule: String, path: String, size: Int) -> PreDecision {
+    let quoted = path.to_json()
+    let start = f"{path} has {size} bytes. Read a part of it with offset and limit"
+    let process = match f.route {
+        Route::Tools => f"{f.tools.execute}(language: \"shell\", file: {quoted}, code: \"<command on $CTX_FILE>\")",
+        Route::Shell => f"context-mode-rs run -- cat {quoted}, then context-mode-rs search <query>",
+        _ => "",
+    }
+    let rest = if process.is_empty() { "." } else { f", or work on all of it with {process}." }
+    PreDecision::Deny(rule, start + rest)
+}
+
+fn shell_call(f: PreFacts, shell: ShellCall) -> PreDecision uses [host.file_size] {
+    for path in shell.dumps {
+        let name = path.split("/").last().unwrap_or(path)
+        let extension = name.split(".").last().unwrap_or("").to_ascii_lower()
+        if !passes_whole(name, extension) {
+            let size = host.file_size(path).unwrap_or(0)
+            if size > READ_LIMIT {
+                return too_large(f, "large_dump", path, size)
+            }
+        }
+    }
+    // Where the output can be replaced afterwards, the command may run as it is.
+    if f.can_replace {
+        return PreDecision::Allow
+    }
+    if let Some(http) = shell.http {
+        return http_body(f, shell, http)
+    }
+    if let Some(tool) = shell.build {
+        return PreDecision::Deny("build_log", f"A {tool} build prints a long log. " + run_stored(f, shell))
+    }
+    PreDecision::Allow
+}
+
+pure fn http_body(f: PreFacts, shell: ShellCall, http: Http) -> PreDecision {
+    let start = "This prints a whole HTTP reply. "
+    if f.route == Route::Shell {
+        return PreDecision::Deny("http_body", start + run_stored(f, shell))
+    }
+    let index = match http.url {
+        Some(url) if http.plain_get => f"Index it with {f.tools.index}(url: {url.to_json()})",
+        _ => f"Write the reply to a file, index it with {f.tools.index}(path: \"<file>\")",
+    }
+    PreDecision::Deny(
+        "http_body",
+        start + index + f" and ask for what you need with {f.tools.search}(queries: [\"…\"]).",
+    )
+}
+
+/// The same command, with its output stored.
+pure fn run_stored(f: PreFacts, shell: ShellCall) -> String {
+    let short = shell.command.byte_len() <= 600
+    match f.route {
+        Route::Shell => {
+            let command = if short { shell.quoted } else { "'<the same command>'" }
+            f"Store it and search it: context-mode-rs run -- {command}, then context-mode-rs search <query>."
+        },
+        _ => {
+            let code = if short { shell.command.to_json() } else { "\"<the same command>\"" }
+            f"Store it and search it: {f.tools.execute}(language: \"shell\", code: {code})."
+        },
+    }
+}
+
+pub pure fn post_tool(f: PostFacts) -> PostDecision {
+    if f.bytes <= REPLACE_TRIGGER {
+        return PostDecision::Keep
+    }
+    if let Call::Own(_) = f.call {
+        return PostDecision::Keep
+    }
+    let asked_for = match f.call {
+        Call::Read(read) => read.bounded || passes_whole(read.name, read.extension),
+        Call::Shell(shell) => shell.bounded_read,
+        _ => false,
+    }
+    if f.may_replace && !asked_for {
+        PostDecision::Replace("large_result", REPLACE_BUDGET)
+    } else {
+        PostDecision::Store
+    }
+}
+
+pub pure fn redactions() -> List<host.RedactionRule> {
+    []
+}
+
+/// The user's config already decides about network and write access.
+pub pure fn sandbox(r: host.SandboxRequest) -> host.SandboxGrant {
+    host.SandboxGrant(run: true, network: r.network, write: r.write)
+}
+
+pub pure fn weights() -> host.Weights {
+    host.Weights(error: 900, decision: 700, prompt: 500, edit: 400, index: 200, half_life_turns: 4)
+}
+
+pure fn facts(call: Call, route: Route, can_replace: Bool) -> PreFacts {
+    PreFacts(
+        agent: "claude-code",
+        tool: "Tool",
+        call,
+        route,
+        tools: host.ToolNames(execute: "ctx_execute", index: "ctx_index", search: "ctx_search"),
+        can_replace,
+        can_ask: true,
+    )
+}
+
+pure fn read_of(path: String, name: String, extension: String, bounded: Bool) -> PreFacts {
+    facts(Call::Read(ReadCall(path, name, extension, bounded)), Route::Tools, true)
+}
+
+pure fn result(call: Call, bytes: Int, may_replace: Bool) -> PostFacts {
+    PostFacts(
+        agent: "claude-code",
+        tool: "Tool",
+        call,
+        route: Route::Tools,
+        bytes,
+        lines: 1,
+        exit_code: None,
+        is_error: false,
+        text_only: true,
+        can_replace: true,
+        instruction_file: false,
+        lost_bet: false,
+        may_replace,
+    )
+}
+
+test "a large file is denied only when it is read whole" {
+    mock host.file_size = |path| Some(16385)
+    assert(pre_tool(read_of("/a/log.txt", "log.txt", "txt", false)) != PreDecision::Allow)
+    assert_eq(pre_tool(read_of("/a/log.txt", "log.txt", "txt", true)), PreDecision::Allow)
+    assert_eq(pre_tool(read_of("/a/x.png", "x.png", "png", false)), PreDecision::Allow)
+    assert_eq(pre_tool(read_of("/a/CLAUDE.md", "CLAUDE.md", "md", false)), PreDecision::Allow)
+}
+
+test "a file at the limit is allowed" {
+    mock host.file_size = |path| Some(16384)
+    assert_eq(pre_tool(read_of("/a/log.txt", "log.txt", "txt", false)), PreDecision::Allow)
+}
+
+test "a web page is indexed unless its host is allowed" {
+    let page = FetchCall(url: "https://a.dev/x", host: "a.dev", allowed: false)
+    assert(pre_tool(facts(Call::Fetch(page), Route::Tools, true)) != PreDecision::Allow)
+    assert_eq(pre_tool(facts(Call::Fetch(page), Route::Unreachable, true)), PreDecision::Allow)
+    let known = FetchCall(..page, allowed: true)
+    assert_eq(pre_tool(facts(Call::Fetch(known), Route::Tools, true)), PreDecision::Allow)
+}
+
+test "large results are replaced when the built-in rules permit it" {
+    assert_eq(post_tool(result(Call::Other, 4096, true)), PostDecision::Keep)
+    assert_eq(post_tool(result(Call::Other, 4097, true)), PostDecision::Replace("large_result", REPLACE_BUDGET))
+    assert_eq(post_tool(result(Call::Other, 4097, false)), PostDecision::Store)
+    assert_eq(post_tool(result(Call::Own("ctx_search"), 9999, true)), PostDecision::Keep)
+}
