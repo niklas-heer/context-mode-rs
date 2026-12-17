@@ -379,8 +379,8 @@ These behaviours have no test:
 - **Other systems than Linux.** Process checks read `/proc`, and the sandbox tests expect bubblewrap or Landlock.
 - **Real agents.** Event formats come from public documentation. No test starts an agent program or a model.
 - **User rules of other agents than Claude Code.** Their rule formats need a fixture per agent.
-- **Time budgets.** The suite shares its machine with other work, so they belong to a benchmark. `mise run bench` is defined for this, but its program is not
-  written yet.
+- **Time budgets.** The suite shares its machine with other work, so they belong to a benchmark: `mise run bench -- --check`
+  ([benchmarks.md](benchmarks.md)). Nothing runs it automatically.
 - **A machine without any sandbox.** It needs a kernel without Landlock.
 - **Long limits.** No test waits for the 600 s of a run or a batch, or for the 30 s of a download.
 - **Two `setup` runs at the same time.**

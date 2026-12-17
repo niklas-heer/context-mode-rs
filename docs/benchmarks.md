@@ -3,7 +3,8 @@
 This page has two checks: how fast the hooks and the MCP server are, and how well `ctx_search` finds things. Both use only the built
 binary. The speed check can also measure the original project, the npm package `context-mode`, as a black box.
 
-**Status on 2026-12-17:** only the original has numbers. `context-mode-rs` is not finished, so its side is empty.
+**Summary on 2026-12-17:** our hook takes 3 to 17 ms where the original takes 32 to 650 ms, and a search takes 2.5 ms instead of 48 ms.
+Starting code in `ctx_execute` is slower, 18 ms instead of 8 ms, because ours isolates it.
 
 ## How to run
 
@@ -66,55 +67,53 @@ The 500 queries are half title words, and otherwise identifiers, misspelled word
 
 Memory and CPU are read from Linux interfaces. On other systems parts of these columns are missing.
 
-## Speed of the original
+## Results
 
-`context-mode` 2.2.21 on 2026-12-17. AMD Ryzen 7 PRO 7840U, 16 threads, Linux 7.3.6, btrfs on LUKS, Node.js 26.13.1.
+One run on 2026-12-17 measured both programs, in random order: `context-mode` 2.2.21 and our release build. AMD Ryzen 7 PRO 7840U, 16 threads,
+Linux 7.3.6, btrfs on LUKS, Node.js 26.13.1.
 
-**These numbers were taken on a busy machine.** Other builds ran at the same time, and the load average was between 8 and 14. The empty Node.js
-program took 25 ms at p50 and 51 ms at p95 here, and 19 ms and 22 ms when the machine was quiet
-([architecture.md](architecture.md)). The p95 and p99 values therefore say more about the machine than about the program. They are a
-first reference and not a basis for a claim. Any comparison must come from one run that measures both programs on a quiet machine.
+**The machine was not quiet.** A virtual machine and desktop programs used two to three cores the whole time, and the load average was between 5 and 7. Both
+programs had the same conditions, so the comparison holds. The exact times, above all p95, would be lower on a quiet machine. For scale: starting
+`/bin/true` took 0.7 ms at p50 and 0.9 ms at p95, and the empty Node.js program 23.4 ms and 33.6 ms.
 
-| What | Store | Runs | p50 ms | p95 ms | p99 ms | CPU ms | Peak RSS MiB |
-|---|---|--:|--:|--:|--:|--:|--:|
-| `/bin/true` | none | 300 | 0.74 | 1.83 | 4.69 | 0.66 | 3.1 |
-| `node -e ''` | none | 300 | 25.24 | 51.08 | 89.50 | 28.81 | 47.6 |
-| before tool, allow | empty | 100 | 38.11 | 54.63 | 55.66 | 42.84 | 52.0 |
-| before tool, allow | populated | 100 | 36.29 | 110.96 | 143.23 | 42.47 | 52.1 |
-| before tool, allow | contended | 100 | 36.20 | 62.19 | 99.87 | 40.35 | 52.1 |
-| before tool, deny | empty | 100 | 37.31 | 51.96 | 55.88 | 41.24 | 51.9 |
-| before tool, deny | populated | 100 | 35.91 | 81.59 | 130.16 | 41.67 | 52.0 |
-| before tool, deny | contended | 100 | 34.23 | 67.14 | 146.43 | 39.47 | 51.9 |
-| after tool, 8 KiB | empty | 100 | 69.77 | 94.00 | 124.98 | 62.22 | 57.0 |
-| after tool, 8 KiB | populated | 100 | 68.50 | 158.26 | 218.87 | 62.97 | 56.9 |
-| after tool, 8 KiB | contended | 100 | 72.29 | 290.67 | 410.42 | 65.07 | 77.3 |
-| after tool, 64 KiB | empty | 100 | 96.34 | 133.76 | 145.01 | 95.65 | 70.2 |
-| after tool, 64 KiB | populated | 100 | 119.67 | 237.42 | 251.58 | 115.74 | 72.0 |
-| after tool, 64 KiB | contended | 100 | 122.27 | 367.98 | 393.16 | 121.70 | 83.3 |
-| after tool, 1 MiB | empty | 100 | 567.39 | 795.43 | 818.30 | 567.20 | 88.8 |
-| after tool, 1 MiB | populated | 100 | 700.45 | 1140.96 | 1249.91 | 664.55 | 88.8 |
-| after tool, 1 MiB | contended | 100 | 963.30 | 1138.43 | 1201.29 | 777.00 | 89.0 |
-| 1 MiB result, hook returns, server runs | empty | 25 | 559.08 | 819.32 | 897.54 | 513.09 | 88.2 |
-| 1 MiB result, hook returns, server runs | populated | 25 | 814.28 | 1055.05 | 1057.07 | 726.10 | 88.8 |
-| 1 MiB result until search finds it | empty | 25 | 571.35 | 832.69 | 908.22 | 534.72 | 124.7 |
-| 1 MiB result until search finds it | populated | 25 | 828.51 | 1150.65 | 1225.15 | 739.21 | 151.8 |
-| MCP server: start to tools/list | populated | 100 | 209.25 | 380.54 | 488.95 | 282.99 | 122.1 |
-| ctx_search, one query | populated | 500 | 83.46 | 169.28 | 206.63 | 72.83 | 199.8 |
-| ctx_execute of `true` | populated | 100 | 11.09 | 21.89 | 25.93 | 8.54 | 130.6 |
+| What | Store | Runs | Original p50 / p95 ms | Ours p50 / p95 ms | Original CPU ms | Ours CPU ms | Original RSS MiB | Ours RSS MiB |
+|---|---|--:|--:|--:|--:|--:|--:|--:|
+| before tool, allow | empty | 100 | 32.7 / 36.5 | 3.4 / 3.7 | 35.0 | 3.2 | 52 | 10 |
+| before tool, allow | populated | 100 | 33.2 / 38.4 | 3.4 / 4.0 | 35.3 | 3.3 | 52 | 10 |
+| before tool, allow | contended | 100 | 34.6 / 62.7 | 3.2 / 5.4 | 39.7 | 3.2 | 52 | 10 |
+| before tool, deny | empty | 100 | 31.7 / 35.7 | 3.4 / 3.8 | 33.9 | 3.3 | 52 | 10 |
+| before tool, deny | populated | 100 | 32.4 / 38.1 | 3.4 / 4.4 | 34.8 | 3.3 | 52 | 10 |
+| before tool, deny | contended | 100 | 34.2 / 60.7 | 3.2 / 5.2 | 39.3 | 3.2 | 52 | 10 |
+| after tool, 8 KiB | empty | 100 | 63.9 / 68.2 | 5.4 / 6.0 | 51.2 | 5.3 | 57 | 11 |
+| after tool, 8 KiB | populated | 100 | 68.5 / 77.2 | 6.0 / 7.2 | 55.0 | 5.9 | 57 | 11 |
+| after tool, 8 KiB | contended | 100 | 65.3 / 240 | 6.5 / 36.4 | 75.0 | 8.8 | 88 | 13 |
+| after tool, 64 KiB | empty | 100 | 83.8 / 89.8 | 5.0 / 5.4 | 75.4 | 4.8 | 70 | 11 |
+| after tool, 64 KiB | populated | 100 | 110 / 137 | 5.1 / 6.1 | 96.9 | 5.1 | 72 | 11 |
+| after tool, 64 KiB | contended | 100 | 120 / 299 | 5.2 / 12.6 | 123 | 6.1 | 76 | 12 |
+| after tool, 1 MiB | empty | 100 | 501 / 536 | 16.3 / 17.7 | 441 | 19.7 | 89 | 20 |
+| after tool, 1 MiB | populated | 100 | 651 / 728 | 16.6 / 19.6 | 589 | 20.3 | 89 | 20 |
+| after tool, 1 MiB | contended | 100 | 934 / 1125 | 18.6 / 57.4 | 780 | 24.7 | 89 | 20 |
+| 1 MiB result, hook returns, server runs | empty | 25 | 493 / 563 | 16.4 / 19.4 | 446 | 19.7 | 89 | 20 |
+| 1 MiB result, hook returns, server runs | populated | 25 | 552 / 615 | 16.4 / 18.5 | 560 | 20.1 | 88 | 20 |
+| 1 MiB result until search finds it | empty | 25 | 502 / 573 | 108 / 124 | 469 | 19.8 | 126 | 20 |
+| 1 MiB result until search finds it | populated | 25 | 561 / 626 | 220 / 231 | 568 | 20.1 | 142 | 20 |
+| MCP server: start to tools/list | populated | 100 | 170 / 193 | 2.4 / 2.7 | 217 | 2.2 | 122 | 7 |
+| ctx_search, one query | populated | 500 | 48.5 / 83.5 | 2.5 / 4.9 | 42.4 | 0.1 | 241 | 13 |
+| ctx_execute of `true` | populated | 100 | 7.7 / 8.2 | 18.0 / 20.6 | 7.3 | 4.2 | 131 | 12 |
 
 Other observations:
 
-- 1 MiB of output became a reply of 624 bytes, 64 KiB one of 618 bytes and 8 KiB one of 617 bytes. The sizes include the JSON around the
-  text and the path of the package.
-- `ctx_index` reported 20,000 chunks for the populated store.
-- The background writer reached 5.8 results per second instead of ten. No write failed. A faster program writes more often in the
-  contended test, which makes that test harder for it.
-- The expected document was in the reply for all 414 searches that have one.
-- An idle server used 0.000 % of one CPU over ten seconds, had 148 MiB resident and no child processes.
+- The agent gets 675 to 698 bytes instead of 8 KiB to 1 MiB of output. With the original it gets 469 to 476 bytes.
+- Both programs had the expected document in the reply for all 414 searches that have one, and both reported 20,000 chunks for the populated store.
+- The background writer of the contended store reached 10.0 results per second with ours and 5.9 with the original. The target is ten. So our
+  contended rows ran under more load. No write failed.
+- An idle server had 9.9 MiB resident with ours and 141.0 MiB with the original. Neither used measurable CPU time in ten seconds.
+- The CPU time of a server is known in steps of 10 ms, so it is a mean over many calls and rough in rows with 25 runs.
+- 1 run(s) of the original failed the check and do not count: 1 MiB result until search finds it, not found within 30 s.
 
-## Speed of context-mode-rs
+## Budgets
 
-Not measured yet. Budgets that `--check` enforces, at p95 and for the empty and the populated store:
+`--check` enforces these limits at p95, for the empty and the populated store. The run above meets all of them.
 
 | Requirement | Workload | Budget |
 |---|---|--:|
@@ -126,7 +125,7 @@ HK-11 names "small events" and "a 1 MiB result". The check counts 8 KiB as small
 
 ## Where the two programs do different work
 
-Keep these in mind when both columns are filled:
+Keep these in mind when you compare the columns:
 
 - **Isolation.** In our probe, code in the original's `ctx_execute` could read a file in the home directory, and a file that it wrote in the
   project stayed there. Its documentation describes a local subprocess in the project folder. Our specification asks for an OS sandbox
@@ -148,17 +147,17 @@ queries are recall@5 ≥ 0.96 and MRR@10 ≥ 0.80.
 To check the test itself against a real server, it also ran once on the original (`SEARCH_QUALITY_SERVER`, 2026-12-17). The labels were
 fixed before that run and did not change after it.
 
-| Held-out kind | Queries | recall@5 | MRR@10 |
-|---|--:|--:|--:|
-| accent | 16 | 1.000 | 1.000 |
-| cjk | 19 | 0.632 | 0.632 |
-| exact | 19 | 1.000 | 1.000 |
-| identifier | 23 | 1.000 | 1.000 |
-| inflection | 18 | 1.000 | 1.000 |
-| natural | 24 | 1.000 | 1.000 |
-| noise | 18 | 1.000 | 1.000 |
-| typo | 17 | 1.000 | 0.931 |
-| **total** | 154 | 0.955 | 0.947 |
+| Held-out kind | Queries | Original recall@5 | Original MRR@10 | Ours recall@5 | Ours MRR@10 |
+|---|--:|--:|--:|--:|--:|
+| accent | 16 | 1.000 | 1.000 | 1.000 | 1.000 |
+| cjk | 19 | 0.632 | 0.632 | 1.000 | 1.000 |
+| exact | 19 | 1.000 | 1.000 | 1.000 | 1.000 |
+| identifier | 23 | 1.000 | 1.000 | 1.000 | 1.000 |
+| inflection | 18 | 1.000 | 1.000 | 1.000 | 1.000 |
+| natural | 24 | 1.000 | 1.000 | 1.000 | 1.000 |
+| noise | 18 | 1.000 | 1.000 | 1.000 | 1.000 |
+| typo | 17 | 1.000 | 0.931 | 1.000 | 1.000 |
+| **total** | 154 | 0.955 | 0.947 | 1.000 | 1.000 |
 
-All seven misses are Chinese, Japanese or Korean words. The other 135 queries found their document on the first page. We wrote the corpus, and
-it has more short CJK words than most projects would search for, so the total is not a general quality score.
+All seven misses of the original are Chinese, Japanese or Korean words. A perfect score mostly says that this test is easy: 80 short documents
+and 60 logs, all written by us. It catches a search that gets worse. It does not show how good search is in a large real project.

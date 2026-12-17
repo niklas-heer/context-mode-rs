@@ -13,7 +13,7 @@ Run hooks as short processes without a daemon. Store large output at once and in
 
 ## Why
 
-A cold process is already under 2 ms, and indexing 1 MiB would take about 60 ms.
+A complete hook for a small event takes 3.4 ms as a cold process. Indexing 1 MiB takes 90 to 200 ms, which no tool call should wait for.
 
 ## Consequences
 

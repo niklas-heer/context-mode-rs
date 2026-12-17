@@ -15,13 +15,14 @@ Measured 2026-12-17 on the reference machine (16 threads, Linux 7.3, btrfs/LUKS,
 | `bwrap --unshare-all … /bin/true` | 3.6 ms | 4.6 ms |
 | `systemd-run --user --scope … /bin/true` | 4.8 ms | 7.4 ms |
 
-The finished store, from opening the file to the commit: 16 KiB stored and indexed 3.7 ms p50 and 9.5 ms p95, 64 KiB stored and indexed
-14 ms and 28 ms, 1 MiB stored without an index 7.3 ms and 9.5 ms. Indexing costs about 240 ms per MiB, most of it for trigrams.
+The finished store, from opening the file to the commit: 16 KiB stored and indexed 3.7 ms p50 and 9.5 ms p95, 1 MiB stored without
+an index 7.3 ms and 9.5 ms. Indexing 1 MiB takes 90 ms in an empty store and 200 ms with 20,000 sections, most of it for trigrams.
+[benchmarks.md](benchmarks.md) has the numbers of the whole program.
 
 ## Decisions
 
-1. **One binary, no daemon.** A cold process with policy and commit is under 2 ms. A daemon would add a socket,
-   stale-process handling and upgrade problems to save about 1 ms.
+1. **One binary, no daemon.** A cold process with policy and commit is under 2 ms in the probe, and a finished small hook takes
+   3.4 ms. A daemon would add a socket, stale-process handling and upgrade problems to save 1 to 2 ms.
 2. **Store now, index on first read.** Hooks always write the full text. Payloads up to 16 KiB are indexed in the
    same transaction. Larger ones are marked `pending`. The first reader indexes them before it searches, and an MCP
    server indexes pending sources after it has sent a reply. No background process, no lost content.
@@ -36,8 +37,8 @@ The finished store, from opening the file to the commit: 16 KiB stored and index
    `__sandbox-init`, which applies rlimits, Landlock and seccomp through safe crates and then executes the interpreter. No
    `unsafe`, no `pre_exec`. Without bubblewrap the same helper gives the `landlock` tier.
    Memory and process limits use a transient cgroup scope when systemd offers one, and rlimits otherwise.
-   Of the 28 ms that a run of `true` takes, about 17 ms are the scope: the kernel waits for an RCU grace period when a process
-   moves into another cgroup. Bubblewrap takes 6 ms and our helper 3 ms. The overlay that catches changes lies on the disk of
+   A run of `true` takes 18 to 28 ms. Most of it is the scope: the kernel waits for a grace period of its RCU locks when a
+   process moves into another cgroup, 7 to 17 ms. Bubblewrap takes 6 ms and our helper 3 ms. The overlay that catches changes lies on the disk of
    the data directory, and the kernel syncs that file system when a run ends. While other programs write gigabytes, a run took
    60 to 200 ms. Memory instead of the disk would avoid this, but a large build would then use up the memory limit of the run.
 7. **Shims are dumb.** Pi, OMP and OpenCode load JavaScript in process. The shim forwards events and tool calls to one
