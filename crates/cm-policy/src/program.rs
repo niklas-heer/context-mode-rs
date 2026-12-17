@@ -143,7 +143,7 @@ pub fn read_source(file: &Path) -> Result<String> {
             file.display()
         )));
     }
-    std::fs::read_to_string(file).map_err(|e| Error::invalid(format!("{}: {e}", file.display())))
+    cm_core::files::read_text(file).map_err(|e| Error::invalid(format!("{}: {e}", file.display())))
 }
 
 /// The built-in policy defines the contract: the same signatures, and at most the same host calls.

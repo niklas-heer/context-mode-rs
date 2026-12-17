@@ -77,7 +77,7 @@ impl Config {
     /// A missing file gives the defaults. A broken file is an error that names the line.
     pub fn load(home: &Path) -> Result<Self> {
         let path = home.join("config.toml");
-        match std::fs::read_to_string(&path) {
+        match crate::files::read_text(&path) {
             Ok(text) => toml::from_str(&text).map_err(|e| {
                 let line = e.span().map_or(0, |s| {
                     text.get(..s.start).map_or(0, |t| t.matches('\n').count() + 1)

@@ -65,7 +65,7 @@ fn defined(agent: &AgentProfile, kind: &str, env: &Env, cwd: &Path) -> Option<Ro
                 let mut files = Vec::new();
                 markdown_files(&dir, 0, &mut files);
                 files.iter().find_map(|file| {
-                    let fields = front_matter(&std::fs::read_to_string(file).ok()?);
+                    let fields = front_matter(&cm_core::files::read_text(file).ok()?);
                     let named = fields.get("name").is_some_and(|n| n.iter().any(|n| n == kind));
                     named.then(|| from_list(agent, &fields))
                 })
@@ -78,7 +78,7 @@ fn defined(agent: &AgentProfile, kind: &str, env: &Env, cwd: &Path) -> Option<Ro
                 .chain([user])
                 .find_map(|dir| {
                     let file = plain_name(kind).then(|| dir.join(format!("{kind}.agent.md")))?;
-                    let text = std::fs::read_to_string(file).ok()?;
+                    let text = cm_core::files::read_text(&file).ok()?;
                     Some(from_list(agent, &front_matter(&text)))
                 })
         }

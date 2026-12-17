@@ -170,26 +170,28 @@ fn is_git_dir(dir: &Path) -> bool {
 
 /// Read a file that holds one path, resolved against `base`.
 fn read_path(file: &Path, base: &Path) -> Option<PathBuf> {
-    let text = std::fs::read_to_string(file).ok()?;
+    let text = crate::files::read_text(file).ok()?;
     let line = text.lines().next()?.trim();
     (!line.is_empty()).then(|| base.join(line))
 }
 
 /// The common directory behind a `.git` file, if the target confirms that `root` belongs to it.
 fn linked_common_dir(dot_git: &Path, root: &Path) -> Option<PathBuf> {
-    let text = std::fs::read_to_string(dot_git).ok()?;
+    let text = crate::files::read_text(dot_git).ok()?;
     let target = text.lines().next()?.strip_prefix("gitdir:")?.trim();
     let git_dir = root.join(target).canonicalize().ok()?;
     let same = |p: PathBuf| p.canonicalize().ok() == dot_git.canonicalize().ok();
 
-    // Linked worktree: `<common>/worktrees/<name>/gitdir` names our `.git` file.
+    // Linked worktree: `<common>/worktrees/<name>/gitdir` names our `.git` file. A checkout could bring such a
+    // directory itself and name any repository as the common one, so the place counts too.
     if let Some(common) = read_path(&git_dir.join("commondir"), &git_dir) {
         let confirmed = read_path(&git_dir.join("gitdir"), &git_dir).is_some_and(same);
         let common = common.canonicalize().ok()?;
-        return (confirmed && is_git_dir(&common)).then_some(common);
+        let registered = git_dir.parent() == Some(common.join("worktrees").as_path());
+        return (confirmed && registered && is_git_dir(&common)).then_some(common);
     }
     // Submodule or separate git dir: `core.worktree` names our root.
-    let config = std::fs::read_to_string(git_dir.join("config")).ok()?;
+    let config = crate::files::read_text(&git_dir.join("config")).ok()?;
     let worktree = config.lines().find_map(|l| {
         let (key, value) = l.split_once('=')?;
         key.trim()
@@ -256,6 +258,20 @@ mod tests {
             assert_ne!(p.key, victim.key, "{target}");
             assert_eq!(p.git_common_dir, None);
         }
+        // A checkout that brings its own registration.
+        let evil = root.join("evil");
+        fs::create_dir_all(evil.join("meta")).unwrap();
+        fs::write(evil.join(".git"), "gitdir: meta\n").unwrap();
+        fs::write(
+            evil.join("meta/gitdir"),
+            format!("{}\n", evil.join(".git").display()),
+        )
+        .unwrap();
+        let common = root.join("victim/.git");
+        fs::write(evil.join("meta/commondir"), format!("{}\n", common.display())).unwrap();
+        let p = Project::resolve(&evil, &root).unwrap();
+        assert_ne!(p.key, victim.key);
+        assert_eq!(p.git_common_dir, None);
     }
 
     #[test]

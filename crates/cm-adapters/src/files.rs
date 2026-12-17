@@ -8,7 +8,7 @@ use cm_core::{Error, Result};
 use serde_json::Value;
 
 pub(crate) fn read(path: &Path) -> Result<Option<String>> {
-    match std::fs::read_to_string(path) {
+    match cm_core::files::read_text(path) {
         Ok(text) => Ok(Some(text)),
         Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => Ok(None),
         Err(e) => Err(broken(path, e)),

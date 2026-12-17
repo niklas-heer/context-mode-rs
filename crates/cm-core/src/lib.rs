@@ -16,6 +16,7 @@ pub mod exec;
 #[cfg(feature = "fakes")]
 pub mod fakes;
 pub mod fetch;
+pub mod files;
 pub mod ops;
 pub mod policy;
 pub mod project;
