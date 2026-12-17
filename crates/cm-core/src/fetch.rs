@@ -14,5 +14,7 @@ pub struct Fetched {
 
 pub trait Fetcher: Send + Sync {
     /// Every hop is checked after name resolution, and the checked address is the one used (IX-5).
-    fn fetch(&self, url: &str, cancel: &CancelToken) -> Result<Fetched>;
+    /// `allow` is asked for the URL and for every redirect before a connection is made, so that the user's rules cover
+    /// each address.
+    fn fetch(&self, url: &str, allow: &dyn Fn(&str) -> Result<()>, cancel: &CancelToken) -> Result<Fetched>;
 }

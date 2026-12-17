@@ -149,7 +149,7 @@ fn local() -> Setup {
 
 impl Setup {
     fn get(&self, url: &str) -> Result<Fetched, Error> {
-        self.fetcher.fetch(url, &CancelToken::new())
+        self.fetcher.fetch(url, &|_| Ok(()), &CancelToken::new())
     }
 
     /// The message of a failed fetch, which must be one line with code `FETCH`.
@@ -324,6 +324,29 @@ fn ix5_redirects_are_checked_at_every_hop() {
     assert_eq!(target.seen(), Vec::<String>::new());
 }
 
+/// A rule of the user against a host also holds when another host redirects there.
+#[test]
+fn ix5_the_caller_is_asked_about_every_hop() {
+    let target = Server::new(|_| page("text/plain", b"secret"));
+    let to = target.url("/hidden");
+    let server = Server::new(move |_| redirect(&to));
+    let asked = Mutex::new(Vec::new());
+    let allow = |url: &str| {
+        asked.lock().unwrap().push(url.to_owned());
+        if url.contains("hidden") {
+            return Err(Error::new(Code::Denied, "a rule denies it"));
+        }
+        Ok(())
+    };
+    let error = local()
+        .fetcher
+        .fetch(&server.url("/"), &allow, &CancelToken::new())
+        .unwrap_err();
+    assert_eq!(error.code, Code::Denied, "{error}");
+    assert_eq!(*asked.lock().unwrap(), [server.url("/"), target.url("/hidden")]);
+    assert_eq!(target.seen(), Vec::<String>::new());
+}
+
 #[test]
 fn ix5_follows_ten_redirects_and_no_more() {
     let server = Server::new(|head| {
@@ -469,6 +492,16 @@ fn ix5_body_framing_and_compression() {
         out
     });
     local().refused(&server.url("/"));
+
+    // The connection ends in the head, in a chunk or before the last empty line.
+    for part in [
+        "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nab",
+        "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r\n0\r\n",
+    ] {
+        let server = Server::new(move |_| part.as_bytes().to_vec());
+        local().refused(&server.url("/"));
+    }
 }
 
 #[test]
@@ -548,7 +581,7 @@ fn ix5_a_cancel_ends_the_fetch_within_a_second() {
             trigger.cancel();
         });
         let start = Instant::now();
-        let error = s.fetcher.fetch(&url, &cancel).unwrap_err();
+        let error = s.fetcher.fetch(&url, &|_| Ok(()), &cancel).unwrap_err();
         assert_eq!(error.code, Code::Cancelled, "{error}");
         assert!(start.elapsed() < Duration::from_secs(1), "{:?}", start.elapsed());
     }

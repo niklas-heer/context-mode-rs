@@ -800,6 +800,38 @@ fn se_6_no_hits_names_the_scope_and_one_source_gives_its_text() {
     assert_eq!(reply.blocks[1], "beta");
 }
 
+/// A repository could bring a link to a private file and call it memory.
+#[test]
+fn se_7_memory_in_the_project_stays_in_the_project() {
+    let mut world = World::new();
+    world.write("memory/own.md", "# Own note\n");
+    let private = world.env.home.join("private.txt");
+    std::fs::create_dir_all(&world.env.home).unwrap();
+    std::fs::write(&private, "# Private key\n").unwrap();
+    std::os::unix::fs::symlink(&private, world.root.join("memory/link.md")).unwrap();
+    // Memory needs the environment of a server.
+    let timeline = |world: &World| {
+        let mut client = world.serve();
+        client.call(1, "ctx_search", json!({ "queries": [], "sort": "timeline" }));
+        client.reply(1)["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let reply = timeline(&world);
+    assert!(reply.contains("Own note"), "{reply}");
+    assert!(!reply.contains("Private key"), "{reply}");
+
+    world.services.policy = Arc::new(FakePolicy {
+        gate: GateVerdict::Deny {
+            reason: "a rule denies it".to_owned(),
+        },
+        ..FakePolicy::default()
+    });
+    let reply = timeline(&world);
+    assert!(!reply.contains("Own note"), "{reply}");
+}
+
 #[test]
 fn se_7_the_timeline_merges_and_pages_rows_of_equal_time() {
     let world = World::new();

@@ -79,6 +79,9 @@ fn read_one_head(reader: &mut impl BufRead, budget: &mut usize) -> io::Result<He
     loop {
         let line_start = raw.len();
         let n = reader.take(*budget as u64).read_until(b'\n', &mut raw)?;
+        if n == 0 && *budget > 0 {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
         *budget = budget.saturating_sub(n);
         if *budget == 0 {
             return Err(broken("the response headers are larger than 64 KiB"));
@@ -214,6 +217,16 @@ struct Chunked<R> {
 }
 
 impl<R: BufRead> Chunked<R> {
+    /// Skips the fields behind the last chunk up to the empty line that ends the body.
+    fn trailers(&mut self) -> io::Result<()> {
+        for _ in 0..=HEADERS_MAX {
+            if self.line()? == b"\r\n" {
+                return Ok(());
+            }
+        }
+        Err(broken("the chunked body has too many trailers"))
+    }
+
     fn line(&mut self) -> io::Result<Vec<u8>> {
         let mut line = Vec::new();
         (&mut self.inner)
@@ -241,6 +254,7 @@ impl<R: BufRead> Read for Chunked<R> {
                         _ => return Err(broken("the chunked body is malformed")),
                     };
                     self.state = if self.left == 0 {
+                        self.trailers()?;
                         ChunkState::End
                     } else {
                         ChunkState::Data

@@ -59,7 +59,7 @@ pub fn run(call: &Call<'_>, args: &Args<'_>) -> Result<ToolReply> {
 
 /// The user's own rules for reading and fetching also hold for us. An ask rule refuses, because a call of ours
 /// cannot ask.
-fn allow(call: &Call<'_>, tool: &ToolCall) -> Result<()> {
+pub(super) fn allow(call: &Call<'_>, tool: &ToolCall) -> Result<()> {
     match call.services.policy.check_call(call.ctx, tool)? {
         GateVerdict::Pass => Ok(()),
         GateVerdict::Deny { reason } => Err(Error::new(Code::Denied, reason)),
@@ -70,7 +70,7 @@ fn allow(call: &Call<'_>, tool: &ToolCall) -> Result<()> {
     }
 }
 
-fn read_call(call: &Call<'_>, path: &Path) -> ToolCall {
+pub(super) fn read_call(call: &Call<'_>, path: &Path) -> ToolCall {
     let tools = call.services.adapter.profile().read_tools;
     let path = path.display().to_string();
     ToolCall {
@@ -93,8 +93,9 @@ fn page(call: &Call<'_>, url: &str, label: Option<String>) -> Result<ToolReply> 
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err(Error::invalid("`url` must start with http:// or https://"));
     }
-    allow(call, &fetch_call(call, url))?;
-    let fetched = call.services.fetcher.fetch(url, &call.ctx.cancel)?;
+    let may_open = |url: &str| allow(call, &fetch_call(call, url));
+    may_open(url)?;
+    let fetched = call.services.fetcher.fetch(url, &may_open, &call.ctx.cancel)?;
     call.check_cancel()?;
     let text = decode(&fetched.body);
     let kind = fetched.content_type.as_str();

@@ -574,7 +574,12 @@ impl Runner for FakeRunner {
 pub struct FakeFetcher(pub BTreeMap<String, Fetched>);
 
 impl Fetcher for FakeFetcher {
-    fn fetch(&self, url: &str, _cancel: &CancelToken) -> Result<Fetched> {
+    fn fetch(
+        &self,
+        url: &str,
+        _allow: &dyn Fn(&str) -> Result<()>,
+        _cancel: &CancelToken,
+    ) -> Result<Fetched> {
         self.0
             .get(url)
             .cloned()

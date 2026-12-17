@@ -233,7 +233,7 @@ impl HttpFetcher {
 
 impl Fetcher for HttpFetcher {
     /// Text bodies are returned as UTF-8, whatever character set the page used.
-    fn fetch(&self, url: &str, cancel: &CancelToken) -> Result<Fetched> {
+    fn fetch(&self, url: &str, allow: &dyn Fn(&str) -> Result<()>, cancel: &CancelToken) -> Result<Fetched> {
         let limits = Limits {
             cancel: cancel.clone(),
             deadline: Instant::now() + self.options.timeout,
@@ -243,6 +243,7 @@ impl Fetcher for HttpFetcher {
         })?;
         for _ in 0..=REDIRECTS_MAX {
             let host = check_url(&url)?;
+            allow(url.as_str())?;
             match self.hop(&url, &host, &limits) {
                 Ok(Hop::Page { head, body }) => {
                     let (content_type, body) = charset::normalize(head.text("content-type").as_deref(), body);

@@ -48,7 +48,7 @@ static PROFILE: AgentProfile = AgentProfile {
     in_process: false,
 };
 
-/// Reads the project from `FAKE_CWD`, the session from `FAKE_SESSION`, and memory from `<home>/memory`.
+/// Reads the project from `FAKE_CWD`, the session from `FAKE_SESSION`, and memory from `memory` in the home and in the worktree.
 pub struct FakeAdapter;
 
 impl Adapter for FakeAdapter {
@@ -106,9 +106,10 @@ impl Adapter for FakeAdapter {
         Ok(Vec::new())
     }
 
-    fn memory_files(&self, env: &Env, _worktree: &Path) -> Vec<PathBuf> {
-        std::fs::read_dir(env.home.join("memory"))
-            .into_iter()
+    fn memory_files(&self, env: &Env, worktree: &Path) -> Vec<PathBuf> {
+        [env.home.as_path(), worktree]
+            .iter()
+            .filter_map(|dir| std::fs::read_dir(dir.join("memory")).ok())
             .flatten()
             .flatten()
             .map(|e| e.path())

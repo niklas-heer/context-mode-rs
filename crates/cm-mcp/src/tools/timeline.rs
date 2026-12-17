@@ -9,6 +9,7 @@ use cm_core::store::{Cursor, EventKind, Filter, Scope, Store, TimelineRow};
 use cm_core::{Error, Result};
 use serde_json::{Map, Value, json};
 
+use super::index::{allow, read_call};
 use super::{Call, LABEL_MAX};
 use crate::ToolReply;
 use crate::text::{line, push_line, utc};
@@ -205,8 +206,16 @@ fn memory_rows(call: &Call<'_>, words: &[&str]) -> Vec<TimelineRow> {
     rows
 }
 
-/// `None` for a file that cannot be read or does not match.
+/// `None` for a file that cannot be read, must not be read or does not match. A file of the project may be a link that a
+/// repository brings, so it has to lead to a file of the project. The user's own directories are trusted.
 fn memory_row(call: &Call<'_>, path: &Path, rank: i64, words: &[&str]) -> Option<TimelineRow> {
+    let project = &call.ctx.project;
+    let path = &if path.starts_with(&project.worktree) {
+        project.contain(path).ok()?
+    } else {
+        path.to_path_buf()
+    };
+    allow(call, &read_call(call, path)).ok()?;
     let meta = path.metadata().ok().filter(std::fs::Metadata::is_file)?;
     let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
     let mut bytes = Vec::new();
