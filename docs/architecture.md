@@ -22,7 +22,7 @@ an index 7.3 ms and 9.5 ms. Indexing 1 MiB takes 90 ms in an empty store and 200
 ## Decisions
 
 1. **One binary, no daemon.** A cold process with policy and commit is under 2 ms in the probe, and a finished small hook takes
-   3.4 ms. A daemon would add a socket, stale-process handling and upgrade problems to save 1 to 2 ms.
+   3.6 ms. A daemon would add a socket, stale-process handling and upgrade problems to save 1 to 2 ms.
 2. **Store now, index on first read.** Hooks always write the full text. Payloads up to 16 KiB are indexed in the
    same transaction. Larger ones are marked `pending`. The first reader indexes them before it searches, and an MCP
    server indexes pending sources after it has sent a reply. No background process, no lost content.

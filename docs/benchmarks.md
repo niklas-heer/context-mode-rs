@@ -3,8 +3,8 @@
 This page has two checks: how fast the hooks and the MCP server are, and how well `ctx_search` finds things. Both use only the built
 binary. The speed check can also measure the original project, the npm package `context-mode`, as a black box.
 
-**Summary on 2026-12-17:** our hook takes 3 to 17 ms where the original takes 32 to 650 ms, and a search takes 2.5 ms instead of 48 ms.
-Starting code in `ctx_execute` is slower, 18 ms instead of 8 ms, because ours isolates it.
+**Summary on 2026-12-17:** our hook takes 4 to 17 ms where the original takes 31 to 640 ms, and a search takes 2.4 ms instead of 51 ms.
+Starting code in `ctx_execute` is slower, 21 ms instead of 10 ms, because ours isolates it.
 
 ## How to run
 
@@ -72,44 +72,43 @@ Memory and CPU are read from Linux interfaces. On other systems parts of these c
 One run on 2026-12-17 measured both programs, in random order: `context-mode` 2.2.21 and our release build. AMD Ryzen 7 PRO 7840U, 16 threads,
 Linux 7.3.6, btrfs on LUKS, Node.js 26.13.1.
 
-**The machine was not quiet.** A virtual machine and desktop programs used two to three cores the whole time, and the load average was between 5 and 7. Both
+**The machine was not quiet.** A virtual machine and desktop programs used two to three cores the whole time, and the load average was between 5 and 10. Both
 programs had the same conditions, so the comparison holds. The exact times, above all p95, would be lower on a quiet machine. For scale: starting
-`/bin/true` took 0.7 ms at p50 and 0.9 ms at p95, and the empty Node.js program 23.4 ms and 33.6 ms.
+`/bin/true` took 0.7 ms at p50 and 0.8 ms at p95, and the empty Node.js program 22.8 ms and 25.5 ms.
 
 | What | Store | Runs | Original p50 / p95 ms | Ours p50 / p95 ms | Original CPU ms | Ours CPU ms | Original RSS MiB | Ours RSS MiB |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| before tool, allow | empty | 100 | 32.7 / 36.5 | 3.4 / 3.7 | 35.0 | 3.2 | 52 | 10 |
-| before tool, allow | populated | 100 | 33.2 / 38.4 | 3.4 / 4.0 | 35.3 | 3.3 | 52 | 10 |
-| before tool, allow | contended | 100 | 34.6 / 62.7 | 3.2 / 5.4 | 39.7 | 3.2 | 52 | 10 |
-| before tool, deny | empty | 100 | 31.7 / 35.7 | 3.4 / 3.8 | 33.9 | 3.3 | 52 | 10 |
-| before tool, deny | populated | 100 | 32.4 / 38.1 | 3.4 / 4.4 | 34.8 | 3.3 | 52 | 10 |
-| before tool, deny | contended | 100 | 34.2 / 60.7 | 3.2 / 5.2 | 39.3 | 3.2 | 52 | 10 |
-| after tool, 8 KiB | empty | 100 | 63.9 / 68.2 | 5.4 / 6.0 | 51.2 | 5.3 | 57 | 11 |
-| after tool, 8 KiB | populated | 100 | 68.5 / 77.2 | 6.0 / 7.2 | 55.0 | 5.9 | 57 | 11 |
-| after tool, 8 KiB | contended | 100 | 65.3 / 240 | 6.5 / 36.4 | 75.0 | 8.8 | 88 | 13 |
-| after tool, 64 KiB | empty | 100 | 83.8 / 89.8 | 5.0 / 5.4 | 75.4 | 4.8 | 70 | 11 |
-| after tool, 64 KiB | populated | 100 | 110 / 137 | 5.1 / 6.1 | 96.9 | 5.1 | 72 | 11 |
-| after tool, 64 KiB | contended | 100 | 120 / 299 | 5.2 / 12.6 | 123 | 6.1 | 76 | 12 |
-| after tool, 1 MiB | empty | 100 | 501 / 536 | 16.3 / 17.7 | 441 | 19.7 | 89 | 20 |
-| after tool, 1 MiB | populated | 100 | 651 / 728 | 16.6 / 19.6 | 589 | 20.3 | 89 | 20 |
-| after tool, 1 MiB | contended | 100 | 934 / 1125 | 18.6 / 57.4 | 780 | 24.7 | 89 | 20 |
-| 1 MiB result, hook returns, server runs | empty | 25 | 493 / 563 | 16.4 / 19.4 | 446 | 19.7 | 89 | 20 |
-| 1 MiB result, hook returns, server runs | populated | 25 | 552 / 615 | 16.4 / 18.5 | 560 | 20.1 | 88 | 20 |
-| 1 MiB result until search finds it | empty | 25 | 502 / 573 | 108 / 124 | 469 | 19.8 | 126 | 20 |
-| 1 MiB result until search finds it | populated | 25 | 561 / 626 | 220 / 231 | 568 | 20.1 | 142 | 20 |
-| MCP server: start to tools/list | populated | 100 | 170 / 193 | 2.4 / 2.7 | 217 | 2.2 | 122 | 7 |
-| ctx_search, one query | populated | 500 | 48.5 / 83.5 | 2.5 / 4.9 | 42.4 | 0.1 | 241 | 13 |
-| ctx_execute of `true` | populated | 100 | 7.7 / 8.2 | 18.0 / 20.6 | 7.3 | 4.2 | 131 | 12 |
+| before tool, allow | empty | 100 | 32.8 / 37.0 | 3.7 / 4.2 | 35.2 | 3.6 | 52 | 10 |
+| before tool, allow | populated | 100 | 32.6 / 36.4 | 3.6 / 4.0 | 35.1 | 3.5 | 52 | 10 |
+| before tool, allow | contended | 100 | 34.1 / 38.3 | 3.1 / 4.9 | 35.9 | 3.0 | 52 | 10 |
+| before tool, deny | empty | 100 | 32.3 / 36.1 | 3.6 / 4.0 | 34.3 | 3.5 | 52 | 10 |
+| before tool, deny | populated | 100 | 31.3 / 34.8 | 3.6 / 4.0 | 33.3 | 3.5 | 52 | 10 |
+| before tool, deny | contended | 100 | 32.4 / 36.7 | 3.2 / 3.9 | 34.2 | 3.0 | 52 | 10 |
+| after tool, 8 KiB | empty | 100 | 63.9 / 67.9 | 5.9 / 6.7 | 51.3 | 5.7 | 57 | 11 |
+| after tool, 8 KiB | populated | 100 | 66.6 / 71.0 | 6.1 / 6.6 | 53.4 | 6.0 | 57 | 11 |
+| after tool, 8 KiB | contended | 100 | 59.7 / 98.7 | 6.1 / 19.8 | 54.8 | 7.3 | 58 | 13 |
+| after tool, 64 KiB | empty | 100 | 83.9 / 89.8 | 5.3 / 5.7 | 76.1 | 5.1 | 70 | 11 |
+| after tool, 64 KiB | populated | 100 | 105 / 131 | 5.3 / 5.9 | 94.2 | 5.3 | 72 | 11 |
+| after tool, 64 KiB | contended | 100 | 112 / 159 | 5.2 / 6.6 | 103 | 5.3 | 72 | 11 |
+| after tool, 1 MiB | empty | 100 | 502 / 520 | 16.9 / 19.2 | 441 | 20.4 | 89 | 20 |
+| after tool, 1 MiB | populated | 100 | 639 / 673 | 16.9 / 17.8 | 570 | 20.3 | 89 | 20 |
+| after tool, 1 MiB | contended | 100 | 874 / 1030 | 17.9 / 64.6 | 736 | 23.0 | 89 | 20 |
+| 1 MiB result, hook returns, server runs | empty | 25 | 490 / 519 | 16.4 / 17.3 | 434 | 19.9 | 89 | 20 |
+| 1 MiB result, hook returns, server runs | populated | 25 | 551 / 572 | 16.8 / 18.1 | 564 | 20.2 | 89 | 20 |
+| 1 MiB result until search finds it | empty | 25 | 499 / 528 | 107 / 114 | 452 | 100 | 124 | 20 |
+| 1 MiB result until search finds it | populated | 25 | 559 / 585 | 225 / 233 | 573 | 215 | 142 | 20 |
+| MCP server: start to tools/list | populated | 100 | 170 / 195 | 2.4 / 2.7 | 215 | 2.3 | 121 | 7 |
+| ctx_search, one query | populated | 500 | 51.0 / 85.2 | 2.4 / 4.7 | 42.8 | 2.6 | 241 | 13 |
+| ctx_execute of `true` | populated | 100 | 9.9 / 10.9 | 21.1 / 26.0 | 7.3 | 5.0 | 131 | 12 |
 
 Other observations:
 
 - The agent gets 675 to 698 bytes instead of 8 KiB to 1 MiB of output. With the original it gets 469 to 476 bytes.
 - Both programs had the expected document in the reply for all 414 searches that have one, and both reported 20,000 chunks for the populated store.
-- The background writer of the contended store reached 10.0 results per second with ours and 5.9 with the original. The target is ten. So our
+- The background writer of the contended store reached 10.0 results per second with ours and 7.2 with the original. The target is ten. So our
   contended rows ran under more load. No write failed.
-- An idle server had 9.9 MiB resident with ours and 141.0 MiB with the original. Neither used measurable CPU time in ten seconds.
+- An idle server had 10.1 MiB resident with ours and 141.4 MiB with the original. Neither used measurable CPU time in ten seconds.
 - The CPU time of a server is known in steps of 10 ms, so it is a mean over many calls and rough in rows with 25 runs.
-- 1 run(s) of the original failed the check and do not count: 1 MiB result until search finds it, not found within 30 s.
 
 ## Budgets
 

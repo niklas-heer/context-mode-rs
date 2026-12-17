@@ -62,12 +62,12 @@ Both programs ran in random order on the same laptop, with other programs runnin
 
 | What | context-mode 2.2.21 | context-mode-rs |
 |---|--:|--:|
-| Hook before a tool call | 33 ms | 3.4 ms |
-| Hook after a tool call, 64 KiB of output | 110 ms | 5.1 ms |
-| Hook after a tool call, 1 MiB of output | 651 ms | 17 ms |
-| 1 MiB of output until search finds it | 561 ms | 220 ms |
-| One search | 48 ms | 2.5 ms |
-| `ctx_execute` of `true` | 8 ms | 18 ms |
+| Hook before a tool call | 33 ms | 3.6 ms |
+| Hook after a tool call, 64 KiB of output | 105 ms | 5.3 ms |
+| Hook after a tool call, 1 MiB of output | 639 ms | 17 ms |
+| 1 MiB of output until search finds it | 559 ms | 225 ms |
+| One search | 51 ms | 2.4 ms |
+| `ctx_execute` of `true` | 10 ms | 21 ms |
 | Memory of an idle server | 141 MiB | 10 MiB |
 
 `ctx_execute` is slower because it isolates the code, which the original does not do. [docs/benchmarks.md](docs/benchmarks.md) has the method,
