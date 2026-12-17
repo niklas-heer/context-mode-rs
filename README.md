@@ -75,6 +75,9 @@ all numbers and the differences between the programs.
 
 ## Limits
 
+- **It rarely saves money with today's agents.** Neither ours nor the original did in short tasks. Both did in a long session with many
+  medium outputs in Codex, but one sentence in `AGENTS.md` that tells the model to filter long output saved almost as much
+  ([numbers](docs/benchmarks.md#against-the-original-and-with-codex)).
 - **With Claude Code it saved no money in our test.** Claude Sonnet 5.5 did four kinds of tasks with and without it. Claude Code already saves
   long output to a file, and the model filters by itself. Reviewing long diffs cost about a quarter more
   ([numbers](docs/benchmarks.md#with-a-real-model)).

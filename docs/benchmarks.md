@@ -182,3 +182,45 @@ named the right causes, files or notes, and every review covered all eight commi
   measured again after that change.
 
 A few runs of one model on small tasks show no more than a direction. Long sessions over hours were not tested.
+
+### Against the original, and with Codex
+
+The same day, the original (context-mode 2.2.21) ran as a black box beside ours, in Claude Code (Sonnet 5.5) and in Codex 0.178.0 with its
+default model. A fifth task asks the model to read eleven outputs of up to 15 KB in one session, one per crate. Two runs per cell, six for
+the Codex deploy task. Every answer was right except where the deploy table says otherwise.
+
+Claude Code, cost in dollars at list price:
+
+| Task | Without | Ours | Original |
+|---|--:|--:|--:|
+| Failures in a log | 0.055 | 0.055 | 0.046 |
+| Mechanism from the code | 0.108 | 0.136 | 0.136 |
+| Diffs of eight commits | 0.168 | 0.273 | 0.142 |
+| One-time deploy | 0.027 | 0.022 | 0.033 |
+| Eleven outputs in one session | 0.270 | 0.215 | 0.288 |
+
+Codex, in price units where fresh input counts 1, cached input 0.1 and output 8 (an assumed ratio; Codex does not report a price). "Note" is
+one sentence in `AGENTS.md`: without a tool, filter long output with grep, tail or a script; with ours, run it through `ctx_execute`.
+
+| Task | Without | Without, with note | Ours | Ours, with note | Original |
+|---|--:|--:|--:|--:|--:|
+| Failures in a log | 14.9k | 14.5k | 25.9k | 29.7k | 26.9k |
+| One-time deploy | 13.8k | 12.9k | 21.2k | 27.5k | 28.4k |
+| Mechanism from the code | 52.7k | | 59.9k | | 57.7k |
+| Diffs of eight commits | 57.1k | 46.7k | 60.6k | 73.7k | 66.8k |
+| Eleven outputs in one session | 67.6k | 39.0k | 63.1k | 34.8k | 29.9k |
+
+| Codex deploy: the one warning reported | Without | Without, with note | Ours | Ours, with note | Original |
+|---|--:|--:|--:|--:|--:|
+| Runs | 3 of 6 | 4 of 4 | 5 of 6 | 4 of 4 | 5 of 6 |
+
+- Codex cuts the middle out of a long output. Plain Codex then missed the warning in half the runs. One sentence that tells the model to
+  filter long output fixed that without any tool.
+- On short tasks, either tool costs Codex 50 to 100 % more: its instructions and tool list are about 10,000 tokens that are not cached.
+- In the session with eleven outputs, the original saved the most (56 %). It made the model process each output with a short program and
+  read only the result. Its answers named the same changes as those of plain Codex. Ours saved as much only with the note, because it cannot
+  replace output in Codex and its own instructions do not ask for `ctx_execute`.
+- Our Codex entries leave the tools deferred. The original's entries keep them loaded (`omit_tools_from = ["deferred"]`). For these runs
+  ours had that line added by hand.
+- In Claude Code neither tool saved much. Claude Code keeps output over 30 KB in a file, and the model filters by itself.
+
