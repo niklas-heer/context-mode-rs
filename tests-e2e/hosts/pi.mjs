@@ -44,12 +44,14 @@ async function fire(name, event) {
 const extension = await import(pathToFileURL(file).href);
 await extension.default(pi);
 await fire("session_start", { reason: "startup" });
-const started = await fire("before_agent_start", {
-  messageType: "user",
-  prompt: "look at the log",
-  systemPrompt: "You are a coding agent.",
-  systemPromptOptions: { cwd },
-});
+// OMP has a list of prompts. Pi has one, and newer versions also have sections.
+const omp = file.includes(".omp");
+const own = "You are a coding agent.";
+const systemPrompt = omp ? [own] : own;
+const options = { cwd };
+const prompt = { messageType: "user", prompt: "look at the log", systemPrompt };
+const started = await fire("before_agent_start", omp ? prompt : { ...prompt, systemPromptOptions: options });
+const plain = omp ? undefined : await fire("before_agent_start", prompt);
 
 const text = Array.from({ length: 900 }, (_, i) => `row ${i} of the javascript host`).join("\n");
 const call = { toolName: "bash", toolCallId: "t1", input: { command: "make log" } };
@@ -70,7 +72,7 @@ const bridges = children().length;
 for (const pid of children()) process.kill(Number(pid), "SIGKILL");
 await sleep(100);
 const orphaned = await fire("tool_call", { ...call, toolCallId: "t3" });
-await fire("before_agent_start", { messageType: "user", prompt: "again", systemPrompt: "You are a coding agent." });
+await fire("before_agent_start", { messageType: "user", prompt: "again", systemPrompt });
 const again = await tools
   .get("ctx_execute")
   ?.execute("t4", { language: "shell", code: "echo a second bridge" }, new AbortController().signal, () => {}, ctx);
@@ -79,5 +81,5 @@ await fire("session_shutdown", { reason: "reload" });
 for (let i = 0; i < 60 && children().length > 0; i++) await sleep(50);
 const left = children().length;
 
-console.log(JSON.stringify({ tools: [...tools.keys()], started, before, after, run, bridges, orphaned, again, left }));
+console.log(JSON.stringify({ tools: [...tools.keys()], started: started ?? null, sections: options.sections, plain, before, after, run, bridges, orphaned, again, left }));
 process.exit(0);

@@ -75,8 +75,9 @@ fn install_call_remove(agent: &str) {
     } else {
         first_server_call(&world, host, &installed);
         for entry in &installed.hooks {
-            check_entry(&world, host, entry);
+            check_entry(entry, host);
         }
+        check_matchers(&world, host, &installed);
         let shell = matching(host, &installed, &Event::Pre(Tool::shell("ls")));
         let output = run_entry(&world, host, &shell, &Event::Pre(Tool::shell("ls")));
         host.effect(&Event::Pre(Tool::shell("ls")), &output).nothing();
@@ -110,7 +111,7 @@ fn matching(host: &dyn Host, installed: &Installed, event: &Event) -> String {
 }
 
 #[track_caller]
-fn check_entry(world: &World, host: &dyn Host, entry: &tests_e2e::installed::HookEntry) {
+fn check_entry(entry: &tests_e2e::installed::HookEntry, host: &dyn Host) {
     assert!(
         entry.command.contains(binary::path().to_str().unwrap()),
         "no absolute path: {entry:?}"
@@ -128,20 +129,43 @@ fn check_entry(world: &World, host: &dyn Host, entry: &tests_e2e::installed::Hoo
             "{entry:?}"
         );
     }
-    // The entry that sees the shell tool names it, or the agent has no names to match.
+}
+
+/// The matcher before a tool names the agent's own names of the tools that we look at, and nothing matches all.
+#[track_caller]
+fn check_matchers(world: &World, host: &dyn Host, installed: &Installed) {
     let site = Site {
         session: "s",
         cwd: &world.project,
         call: "t",
         subagent: None,
     };
-    let shell = host.native(&site, &Event::Pre(Tool::shell("ls"))).unwrap();
-    if entry.event == shell.name {
+    let file = world.project.join("a.txt");
+    let mut tools = vec![
+        Tool::shell("ls"),
+        Tool::Read(file.clone(), None),
+        Tool::Edit(file),
+        Tool::Fetch("https://example.com/".to_owned()),
+    ];
+    if host.can_ask() {
+        tools.push(Tool::Own("ctx_purge".to_owned(), json!({"project": true})));
+    }
+    for tool in tools {
+        let Some(native) = host.native(&site, &Event::Pre(tool)) else {
+            continue;
+        };
+        let name = ["tool_name", "toolName"]
+            .iter()
+            .find_map(|key| native.json[key].as_str())
+            .unwrap_or_else(|| panic!("no tool name: {}", native.json));
+        let entry = installed
+            .hooks
+            .iter()
+            .find(|h| h.event.eq_ignore_ascii_case(&native.name))
+            .unwrap();
         let matcher = entry.matcher.as_deref().unwrap_or_default();
-        assert!(
-            !matches!(matcher, "" | "*" | ".*"),
-            "the matcher must name the tools: {entry:?}"
-        );
+        let names = matcher.trim_start_matches("^(").trim_end_matches(")$");
+        assert!(names.split('|').any(|n| n == name), "{name} is not in {matcher}");
     }
 }
 
@@ -245,10 +269,19 @@ fn check_pi_like(agent: &str) {
         .as_str()
         .expect("a replacement");
     assert!(shown.contains("ctx_search") && shown.len() < 2_000, "{shown}");
-    // The host's own prompt stays in front (AG-3c).
-    if let Some(prompt) = seen["started"]["systemPrompt"].as_str() {
-        assert!(prompt.starts_with("You are a coding agent."), "{prompt}");
-    }
+    // The host's own prompt stays in front, and ours has a section where the host has sections (AG-3c).
+    let host = "You are a coding agent.";
+    let (own, ours) = if agent == "omp" {
+        let prompt = &seen["started"]["systemPrompt"];
+        (prompt[0].clone(), prompt[1].clone())
+    } else {
+        let plain = seen["plain"]["systemPrompt"].as_str().unwrap();
+        assert!(plain.starts_with(host) && plain.contains("ctx_search"), "{plain}");
+        assert_eq!(seen["started"], Value::Null, "nothing to add but the section");
+        (json!(host), seen["sections"]["context-mode-rs"].clone())
+    };
+    assert_eq!(own, host);
+    assert!(ours.as_str().unwrap().contains("ctx_search"), "{ours}");
     assert!(
         seen["run"]["content"].to_string().contains("from the extension"),
         "{seen}"

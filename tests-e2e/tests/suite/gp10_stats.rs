@@ -1,7 +1,10 @@
 //! GP10: the report of saved bytes.
 
+use std::time::Duration;
+
 use serde_json::json;
 use tests_e2e::bridge::Bridge;
+use tests_e2e::proc;
 use tests_e2e::world::files_below;
 use tests_e2e::{Event, Mcp, Session, Tool, World, agents, text};
 
@@ -147,12 +150,23 @@ fn a_call_counts_for_the_session_that_made_it() {
 // ST-2
 #[test]
 fn stores_of_other_projects_are_not_touched() {
+    // A running server has rows in the log that are not in the database file yet.
+    for running in [false, true] {
+        other_stores_are_only_read(running);
+    }
+}
+
+#[track_caller]
+fn other_stores_are_only_read(running: bool) {
     let world = World::new();
     let other = world.outside("work/other");
     world.init_repo(&other);
     let mut server = Mcp::start_in(&world, AGENT, &other);
     server.shell(&text::print_log(50_000)).ok();
-    assert!(server.finish().is_some());
+    let mut other = Some(server);
+    if !running {
+        assert!(other.take().unwrap().finish().is_some());
+    }
     let store = world.only_store();
     let state = || -> Vec<_> {
         files_below(&store)
@@ -160,8 +174,14 @@ fn stores_of_other_projects_are_not_touched() {
             .map(|p| (p.clone(), std::fs::metadata(p).unwrap().modified().unwrap()))
             .collect()
     };
-    let before = state();
-    std::thread::sleep(std::time::Duration::from_millis(30));
+    // The running server still indexes its text for a moment.
+    let mut before = state();
+    let quiet = proc::until(Duration::from_secs(10), || {
+        std::thread::sleep(Duration::from_millis(200));
+        let last = std::mem::replace(&mut before, state());
+        last == before
+    });
+    assert!(quiet);
     let mut server = Mcp::start(&world, AGENT);
     let text = stats(&mut server);
     assert!(
@@ -169,4 +189,5 @@ fn stores_of_other_projects_are_not_touched() {
         "the other project is missing: {text}"
     );
     assert_eq!(before, state());
+    drop(other);
 }

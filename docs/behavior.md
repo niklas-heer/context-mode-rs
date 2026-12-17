@@ -123,7 +123,7 @@ Lifecycle:
 
 ### ctx_resume `{session?, seq?, offset?}`
 
-- **RE-1** Without `seq`: the state block of section 6, at most `STATE_BUDGET`. With `seq`: that journal row in full, `OUTPUT_CAP` per page with `offset`. An empty `session` means the current one. When the agent does not tell the server its session, the server uses the one that the hooks recorded, if only one fits: the only session of that agent and worktree that was active, or that began, since the server started. `ctx_purge` never uses such a guess.
+- **RE-1** Without `seq`: the state block of section 6, at most `STATE_BUDGET`. With `seq`: that journal row in full, `OUTPUT_CAP` per page with `offset`. A number is valid for the whole project, because search and the timeline also show rows of other sessions. With `session` too, only a row of that session is found. An empty `session` means the current one. When the agent does not tell the server its session, the server uses the one that the hooks recorded, if only one fits: the only session of that agent and worktree that was active, or that began, since the server started. `ctx_purge` never uses such a guess.
 
 ### ctx_stats `{}`
 
@@ -148,7 +148,7 @@ Lifecycle:
 Canonical events: session start, user prompt, before tool, after tool, before compaction.
 
 - **HK-1** Reads one JSON event on stdin, writes the agent's native reply, and exits. Any internal error lets the tool call continue and never prints a broken reply. Input is limited to 64 MiB.
-- **HK-1b** Order inside a hook: mandatory rules on the original input, redaction, policy on redacted facts, store. One transaction holds all rows of the event.
+- **HK-1b** Order inside a hook: mandatory rules on the original input, redaction, policy on redacted facts, store. One transaction holds all rows of the event. Only the count of saved bytes follows in its own, because it needs the size of the excerpt.
 - **HK-1c** When our own rules cannot be read, the hook lets the agent continue, because the agent still applies its own rules to its own tools. Our tools refuse instead (EX-11).
 - **HK-2** Our own `ctx_*` calls pass through. Calls to other MCP servers are only handled after the run, when large.
 - **HK-3** Before tool:
@@ -170,7 +170,7 @@ Canonical events: session start, user prompt, before tool, after tool, before co
 - **HK-7** Lost bet: when the agent pages back most of a replaced output, the same command or file is not replaced again in that session.
 - **HK-8** Subagents (the event has a subagent id) get the same budget. The named alternative is always one that the subagent can call: ctx tools, else a wrapper command for its shell, else a ranged read, else the output stays whole. A main thread started with an agent type is not a subagent.
 - **HK-9** Denials are decided per call, so every call in a parallel batch is checked.
-- **HK-10** Journal rows: prompt, edit, command (with exit code, also from `ctx_execute` and `ctx_batch`), tool error, indexed source, decision. A decision row is written only for an answer to the agent's question tool or when the next prompt repeats one offered option.
+- **HK-10** Journal rows: prompt, edit, command (with exit code, also from `ctx_execute` and `ctx_batch`), tool error, indexed source, decision. A decision row is written only for an answer to the agent's question tool or when the next prompt repeats one offered option. Of a subagent's calls, only edits and the success of a command that failed before give a row. The subagent reports the rest to the main thread itself.
 - **HK-10b** A prompt that the agent itself wrote, such as a finished task notification, is stored as a source and is not a `prompt` row.
 - **HK-11** Budget: p95 under 10 ms for small events and under 20 ms for a 1 MiB result, process start included, on the reference Linux machine.
 - **HK-12** Redaction runs before anything is stored or recorded. Secrets found by the rules are replaced with `[redacted:<kind>]`.
@@ -184,7 +184,7 @@ Canonical events: session start, user prompt, before tool, after tool, before co
 - **CS-5** A row over `POINTER_MIN` appears as `#<seq> (<n> B) ctx_resume(seq: <seq>)`.
 - **CS-6** Rows of other sessions never appear. 10,000 rows still give a block within the budget.
 - **CS-7** Delivery once per compaction: at session start with source `compact` (Claude Code, Codex, Qwen, ZCode); as a pending flag delivered at the next prompt (Gemini, Copilot CLI, VS Code, Pi, OMP); in the compaction or context event (OpenCode); not possible on Kiro.
-- **CS-8** After a compaction, each prompt also gets matching earlier rows (at most 1,024 B, each row once). Without a compaction, nothing is injected.
+- **CS-8** After a compaction, each prompt also gets matching earlier rows (at most 1,024 B, each row once). A row that is in the state block of the same prompt is not repeated. Without a compaction, nothing is injected.
 - **CS-9** Text is framed as data, never as a user message or an instruction.
 
 ## 7. Storage and identity
@@ -243,10 +243,10 @@ Effects: R replace result, D deny, A ask, W rewrite input, I inject text.
 | OpenCode 1 and 2 | plugin (thin JS) | R D W I | registered by the plugin | `ctx_execute` |
 
 - **AG-1** One table row per agent holds names, paths, capabilities and the delivery path. Adapters only translate. No decision logic in an adapter or a shim.
-- **AG-2** The matcher in a generated hook config names the agent's own shell, read, search, fetch and edit tools, its question tool, other MCP tools where results can be replaced, `ctx_purge` and `ctx_upgrade` where the agent can ask, and nothing else.
+- **AG-2** The matcher in a generated hook config names the agent's own shell, read, search, fetch and edit tools, its question tool, other MCP tools where results can be replaced, `ctx_purge` and `ctx_upgrade` where the agent can ask, and nothing else. Copilot CLI and VS Code share one file, so its matchers have the names of both.
 - **AG-3** Each generated entry has a timeout and the absolute path of the binary.
 - **AG-3b** Timeouts use the unit of the agent (seconds for Claude Code, Codex, Copilot CLI and VS Code; milliseconds for Gemini and Qwen). Failed tools are journalled also where the agent has a separate event for them (Claude Code `PostToolUseFailure`).
-- **AG-3c** A replacement keeps the native metadata and shape of the result. OMP and Pi keep the host's own system prompt: text is appended, and on Pi it goes into a named section when the host has sections. Kiro's prompt hook prints nothing when there is nothing to say. Codex `Stop` events get an empty reply. OpenCode gets one stable system message, and its plugin exports both entry points (`server` for 1.x, `setup` for 2.x).
+- **AG-3c** A replacement keeps the native metadata and shape of the result. OMP and Pi keep the host's own system prompt: text is appended, and on Pi it goes into a named section when the host has sections, and behind the prompt otherwise. Kiro's prompt hook prints nothing when there is nothing to say. Codex `Stop` events get an empty reply. OpenCode gets one stable system message, and its plugin exports both entry points (`server` for 1.x, `setup` for 2.x).
 - **AG-4** The JS shims start one long-lived `bridge` process per host process and forward events and tool calls as JSON lines (`docs/bridge.md`). They restart it after a failure at the next turn, stop it on reload, and let the host continue when it is gone.
 
 ## 11. Setup

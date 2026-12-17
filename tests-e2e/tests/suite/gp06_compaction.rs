@@ -158,6 +158,55 @@ fn a_row_of_another_session_or_no_row_is_not_found() {
     let blank = session.call("ctx_resume", &json!({"session": ""})).ok();
     let absent = session.call("ctx_resume", &json!({})).ok();
     assert_eq!(blank.text(), absent.text(), "a blank session is the current one");
+
+    // Search shows rows of the whole project, so a number alone finds each of them. A named session narrows it.
+    busy(&world, AGENT, "theirs").say("paint the zebra room");
+    let all = json!({"queries": ["zebra"], "source": "prompt", "scope": "project"});
+    let found = session.call("ctx_search", &all).ok().text();
+    let seq = (1..40)
+        .rev()
+        .find(|seq| found.contains(&format!("#{seq}")))
+        .unwrap_or_else(|| panic!("{found}"));
+    let row = session.call("ctx_resume", &json!({"seq": seq})).ok().text();
+    assert!(row.contains("paint the zebra room"), "{row}");
+    session
+        .call("ctx_resume", &json!({"session": "mine", "seq": seq}))
+        .error_code("NOT_FOUND");
+}
+
+// HK-10: a subagent reports to the main thread, which has no use for its failed attempts
+#[test]
+fn only_changes_and_repairs_of_a_subagent_are_in_the_state() {
+    let world = World::new();
+    let mut session = busy(&world, AGENT, "main");
+    session.enter_subagent("sub-1", "general-purpose");
+    session.failed("cargo bench zebra", 1, "error: no such bench");
+    session.edited(&world.project.join("src/giraffe.rs"));
+    session.leave_subagent();
+    let state = session.resume();
+    assert!(!state.contains("zebra"), "{state}");
+    assert!(
+        state.contains("giraffe.rs") && state.contains("cargo test tariff"),
+        "{state}"
+    );
+    session.enter_subagent("sub-2", "general-purpose");
+    session.after(Tool::shell("cargo test tariff"), "ok");
+    session.leave_subagent();
+    let state = session.resume();
+    assert!(!state.contains("cargo test tariff"), "{state}");
+}
+
+// CS-8: the state block already has the row
+#[test]
+fn recall_does_not_repeat_the_state_block() {
+    for host in compacts().filter(|h| h.compaction() == Compaction::NextPrompt) {
+        let world = World::new();
+        let mut session = busy(&world, host.id(), "twice");
+        session.fire(&Event::Compact);
+        let added = session.say("repair the rounding of the tariff module");
+        let times = added.injected().matches("cargo test tariff").count();
+        assert_eq!(times, 1, "{}: {added:?}", host.id());
+    }
 }
 
 // CS-6
