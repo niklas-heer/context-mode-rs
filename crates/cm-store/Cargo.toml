@@ -9,12 +9,10 @@ description = "SQLite store: chunks, full-text search, journal, usage and record
 
 [dependencies]
 cm-core.workspace = true
-rusqlite.workspace = true
-serde.workspace = true
+rusqlite = { workspace = true, features = ["blob"] }
 serde_json.workspace = true
 
 [dev-dependencies]
-cm-core = { workspace = true, features = ["fakes"] }
 tempfile.workspace = true
 
 [lints]
