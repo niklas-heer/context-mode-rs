@@ -1,5 +1,8 @@
 //! Codex. <https://developers.openai.com/codex/hooks>
 
+use std::io::Write as _;
+use std::path::PathBuf;
+
 use serde_json::{Value, json};
 
 use super::{base, decision, json_output};
@@ -39,9 +42,49 @@ impl Codex {
     }
 }
 
-/// The text that the model sees for a shell command.
-fn shell_text(code: i32, text: &str) -> String {
-    format!("Chunk ID: 1a2b3c\nWall time: 0.0312 seconds\nProcess exited with code {code}\nOutput:\n{text}")
+/// The hook gets only the output of a command, and of a long one only both ends. The transcript of the session has the
+/// exit code and the whole output by then. Seen with Codex 0.178.0.
+fn shell_response(site: &Site<'_>, code: i32, text: &str) -> Value {
+    let item = json!({
+        "type": "CommandExecution", "id": site.call, "command": ["/usr/bin/bash", "-lc", "command"],
+        "status": if code == 0 { "completed" } else { "failed" }, "aggregated_output": text, "exit_code": code,
+    });
+    let line = json!({"type": "event_msg", "payload": {"type": "item_completed", "item": item}});
+    let mut file = std::fs::File::options()
+        .create(true)
+        .append(true)
+        .open(transcript(site))
+        .unwrap();
+    writeln!(file, "{line}").unwrap();
+    if text.len() <= 2 * KEPT {
+        return json!(text);
+    }
+    let (start, end) = (
+        text.floor_char_boundary(KEPT),
+        text.ceil_char_boundary(text.len() - KEPT),
+    );
+    json!(format!(
+        "Warning: truncated output (original token count: {})\nTotal output lines: {}\n\n{}…{} tokens truncated…{}",
+        text.len() / 4,
+        text.lines().count(),
+        text.get(..start).unwrap(),
+        (end - start) / 4,
+        text.get(end..).unwrap()
+    ))
+}
+
+/// Bytes at each end of a long output that Codex keeps.
+const KEPT: usize = 20_000;
+
+/// In the directory of the test world, which is the temporary directory around the project.
+fn transcript(site: &Site<'_>) -> PathBuf {
+    let temporary = std::env::temp_dir();
+    let root = site
+        .cwd
+        .ancestors()
+        .find(|dir| dir.parent() == Some(&temporary))
+        .unwrap_or(&temporary);
+    root.join(format!("rollout-{}.jsonl", site.session))
 }
 
 impl Host for Codex {
@@ -96,8 +139,8 @@ impl Host for Codex {
             Event::Post(t, outcome) => {
                 let (name, input) = self.tool(t)?;
                 let response = match (t, outcome) {
-                    (Tool::Shell(_), Outcome::Text(text)) => json!(shell_text(0, text)),
-                    (Tool::Shell(_), Outcome::Failed { code, text }) => json!(shell_text(*code, text)),
+                    (Tool::Shell(_), Outcome::Text(text)) => shell_response(site, 0, text),
+                    (Tool::Shell(_), Outcome::Failed { code, text }) => shell_response(site, *code, text),
                     (Tool::Ask(..), Outcome::Answer(answer)) => {
                         json!(json!({"answers": {"choice": {"answers": [answer]}}}).to_string())
                     }
@@ -125,6 +168,7 @@ impl Host for Codex {
         };
         let mut json = base(site, name, fields);
         json["model"] = json!("gpt-5.6-sol");
+        json["transcript_path"] = json!(transcript(site));
         Some(Native {
             name: name.to_owned(),
             json,

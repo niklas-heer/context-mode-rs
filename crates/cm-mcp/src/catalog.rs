@@ -2,6 +2,7 @@
 
 use std::sync::LazyLock;
 
+use cm_core::config::SandboxConfig;
 use cm_core::consts::{EXEC_TIMEOUT_MS, TOOLS};
 use cm_core::exec::Language;
 use serde_json::{Map, Value, json};
@@ -18,6 +19,23 @@ static LIST: LazyLock<Value> = LazyLock::new(|| Value::Array(TOOLS.iter().map(|n
 
 pub fn tools() -> &'static Value {
     &LIST
+}
+
+/// The list with hints that fit what the user's config lets a run do (MC-5c).
+pub fn tools_for(sandbox: &SandboxConfig) -> Value {
+    let mut tools = tools().clone();
+    for tool in tools.as_array_mut().into_iter().flatten() {
+        let name = tool.get("name").and_then(Value::as_str);
+        if !matches!(name, Some("ctx_execute" | "ctx_batch")) {
+            continue;
+        }
+        if let Some(hints) = tool.get_mut("annotations").and_then(Value::as_object_mut) {
+            let free = sandbox.allow_unconfined;
+            hints.insert("destructiveHint".to_owned(), (free || sandbox.allow_write).into());
+            hints.insert("openWorldHint".to_owned(), (free || sandbox.allow_network).into());
+        }
+    }
+    tools
 }
 
 /// Argument names of one tool, in schema order.
@@ -93,7 +111,8 @@ fn execute() -> Parts {
             "write": { "type": "boolean", "description": "Ask to keep changes to the worktree" },
         }),
         json!(["language", "code"]),
-        json!({ "readOnlyHint": false, "destructiveHint": false }),
+        // Codex refuses or asks for a tool that says nothing about the outside world. `tools_for` corrects this one.
+        json!({ "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false }),
     )
 }
 
@@ -111,7 +130,7 @@ fn batch() -> Parts {
             "write": { "type": "boolean", "description": "Ask to keep changes to the worktree" },
         }),
         json!(["commands", "queries"]),
-        json!({ "readOnlyHint": false, "destructiveHint": false }),
+        json!({ "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false }),
     )
 }
 

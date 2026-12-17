@@ -106,7 +106,7 @@ fn one(core: &Arc<Core>, mut message: Value) {
         "initialize" if !stateless => Ok(initialize(&params)),
         "server/discover" => Ok(discover()),
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": catalog::tools() })),
+        "tools/list" => Ok(json!({ "tools": catalog::tools_for(&core.host.services.config.sandbox) })),
         "tools/call" => match call(core, &id, params, stateless) {
             Ok(()) => return,
             Err(e) => Err(e),

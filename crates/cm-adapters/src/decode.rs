@@ -6,12 +6,12 @@ use cm_core::adapter::Env;
 use cm_core::agent::AgentProfile;
 use cm_core::context::SessionId;
 use cm_core::error::Code;
-use cm_core::event::{HookEvent, Payload, StartSource, Subagent, ToolCall};
-use cm_core::{Error, Result};
+use cm_core::event::{HookEvent, Payload, StartSource, Subagent, ToolCall, ToolKind};
+use cm_core::{AgentId, Error, Result};
 use serde_json::Value;
 
 use crate::wire::{self, Kind};
-use crate::{classify, outcome, paths, subagent};
+use crate::{classify, codex, outcome, paths, subagent};
 
 pub(crate) fn decode(agent: &AgentProfile, raw: &Value, env: &Env) -> Result<Option<HookEvent>> {
     let Some(wire) = wire::read(agent.id, raw) else {
@@ -37,7 +37,10 @@ pub(crate) fn decode(agent: &AgentProfile, raw: &Value, env: &Env) -> Result<Opt
         Kind::PreTool => Payload::PreTool { call: call() },
         Kind::PostTool => {
             let call = call();
-            let result = outcome::outcome(&wire, &call.kind, outcome::exit_code_of(agent.id));
+            let mut result = outcome::outcome(&wire, &call.kind, outcome::exit_code_of(agent.id));
+            if agent.id == AgentId::Codex && matches!(call.kind, ToolKind::Shell { .. }) {
+                codex::complete(raw, &mut result);
+            }
             Payload::PostTool { call, result }
         }
     };

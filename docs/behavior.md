@@ -53,6 +53,8 @@ and the reply names the exact call that returns the rest. Cuts fall on chunk or 
 - **MC-5** `ctx_search`, `ctx_resume`, `ctx_stats`, `ctx_doctor` carry `readOnlyHint: true`.
   `ctx_execute` carries `_meta["anthropic/alwaysLoad"] = true`.
 - **MC-5b** `ctx_purge` and `ctx_upgrade` carry `destructiveHint: true`. Hooks answer `ask` for them on agents that support it.
+- **MC-5c** `ctx_execute` and `ctx_batch` carry `destructiveHint: false` and `openWorldHint: false`, because a run keeps no changes and has no
+  network. When the user's config allows writes, network access or runs without a sandbox, the hints say so.
 - **MC-6** Unknown argument fields are rejected with `UNKNOWN_FIELD` and the field name. Argument
   errors use `INVALID_ARGS`. All tool errors are results with `isError: true` and one line that names the fix.
 - **MC-7** `notifications/cancelled` stops a running call and its process tree within 1 s.

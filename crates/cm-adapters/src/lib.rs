@@ -1,6 +1,7 @@
 //! One adapter per agent. Adapters translate and decide nothing.
 
 mod classify;
+mod codex;
 mod decode;
 mod encode;
 mod files;

@@ -49,6 +49,7 @@ when this page names a test that does not exist. When you add a test, add it to 
 | MC-4 | `gp02_tools::the_prompt_surface_stays_small` | The calm tone is a matter for a reader |
 | MC-5 | `gp02_tools::annotations_say_what_a_tool_may_do` | |
 | MC-5b | `gp02_tools::annotations_say_what_a_tool_may_do`, `gp03_routing::our_own_tools_pass_and_destructive_ones_ask` | The `ask` part runs for each agent with hooks |
+| MC-5c | `gp02_tools::the_hints_of_runs_follow_the_users_config` | |
 | MC-6 | `gp02_tools::unknown_arguments_are_rejected_by_name`, `gp02_tools::wrong_arguments_are_one_line_with_a_code`, `gp02_tools::an_unknown_tool_is_an_error_and_not_the_end` | |
 | MC-7 | `gp04_execution::a_cancel_ends_the_whole_tree`, `gp04_execution::a_cancel_stops_only_its_own_call`, `gp04_execution::a_bridge_call_can_be_cancelled_and_ends_with_the_bridge` | |
 | MC-8 | `gp02_tools::the_agent_comes_from_the_flag_and_not_from_the_client` | |

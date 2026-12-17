@@ -166,6 +166,26 @@ fn the_prompt_surface_stays_small() {
     assert!(!instructions.contains("mcp__"), "{instructions}");
 }
 
+// MC-5c: Codex runs a tool without a question only when the hints promise that it does no harm
+#[test]
+fn the_hints_of_runs_follow_the_users_config() {
+    for (config, destructive, open) in [
+        ("", false, false),
+        ("[sandbox]\nallow_write = true\n", true, false),
+        ("[sandbox]\nallow_network = true\n", false, true),
+        ("[sandbox]\nallow_unconfined = true\n", true, true),
+    ] {
+        let world = World::new();
+        world.config(config);
+        let mut server = Mcp::start(&world, AGENT);
+        for tool in tools(&mut server).iter().take(2) {
+            let hints = &tool["annotations"];
+            assert_eq!(hints["destructiveHint"], destructive, "{config}: {tool}");
+            assert_eq!(hints["openWorldHint"], open, "{config}: {tool}");
+        }
+    }
+}
+
 // MC-5, MC-5b
 #[test]
 fn annotations_say_what_a_tool_may_do() {
