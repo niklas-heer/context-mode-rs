@@ -210,7 +210,13 @@ pub fn purge(call: &Call<'_>, args: &Args<'_>) -> Result<ToolReply> {
             .filled("source")?
             .ok_or_else(|| Error::invalid("`source` is empty. Send a handle (s12) or a label"))?;
         let (id, _) = call.find(call.store()?.as_ref(), source, None)?;
-        (Purge::Source(id), format!("{id} {}", line(source, LABEL_MAX)))
+        let handle = id.to_string();
+        let name = if source == handle {
+            handle
+        } else {
+            format!("{handle} {}", line(source, LABEL_MAX))
+        };
+        (Purge::Source(id), name)
     } else {
         // `true` reads naturally for "this session", so both forms work.
         if args.get("session") != Some(&Value::Bool(true))

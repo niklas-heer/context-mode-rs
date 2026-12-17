@@ -72,8 +72,8 @@ pub fn run(command: PolicyCommand) -> Result<u8> {
             ))?;
         }
         PolicyCommand::Check { file } => {
-            let hash = library.check(&file)?;
-            out::say(&format!("{} is fine. Its hash is {hash}.\n", file.display()))?;
+            let report = library.check(&file)?;
+            out::say(&format!("{report}.\n"))?;
         }
         PolicyCommand::Activate { file } => {
             let hash = library.activate(&file)?;
