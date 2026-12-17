@@ -1,0 +1,17 @@
+=== RUN   TestScheduler_Reschedule
+==================
+WARNING: DATA RACE
+Write at 0x00c0001a4098 by goroutine 31:
+  github.com/example/cronmill/scheduler.(*Scheduler).advance()
+      /work/cronmill/scheduler/scheduler.go:164 +0x1d4
+Previous read at 0x00c0001a4098 by goroutine 28:
+  github.com/example/cronmill/scheduler.(*Scheduler).NextTick()
+      /work/cronmill/scheduler/scheduler.go:91 +0x58
+==================
+    testing.go:1490: race detected during execution of test
+--- FAIL: TestScheduler_Reschedule (0.24s)
+=== RUN   TestScheduler_Pause
+--- PASS: TestScheduler_Pause (0.02s)
+FAIL
+FAIL	github.com/example/cronmill/scheduler	0.311s
+ok  	github.com/example/cronmill/parser	(cached)

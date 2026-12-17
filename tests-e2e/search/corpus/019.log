@@ -1,0 +1,19 @@
+[worker] connecting to queue at 10.4.0.17:5672
+node:internal/process/promises:394
+      triggerUncaughtException(err, true /* fromPromise */);
+      ^
+
+Error: connect ECONNREFUSED 10.4.0.17:5672
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1637:16)
+    at /srv/mailer/lib/amqp/channelPool.js:48:13 {
+  errno: -111,
+  code: 'ECONNREFUSED',
+  syscall: 'connect',
+  address: '10.4.0.17',
+  port: 5672
+}
+
+Node.js v24.9.0
+npm error Lifecycle script `start:worker` failed with error:
+npm error code 1
+npm error path /srv/mailer

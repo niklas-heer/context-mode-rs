@@ -1,0 +1,21 @@
+/* Sticky toolbar of the score editor */
+.score-toolbar {
+  position: sticky;
+  inset-block-start: 0;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  backdrop-filter: blur(6px);
+  z-index: var(--layer-toolbar, 40);
+}
+
+.score-toolbar__tempo[aria-pressed="true"] {
+  outline: 2px solid var(--accent-marigold);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .score-toolbar { transition: none; }
+}
+
+@container editor (inline-size < 38rem) {
+  .score-toolbar__labels { display: none; }
+}

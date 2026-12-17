@@ -1,0 +1,18 @@
+asset main.4f9c1e.js 1.82 MiB [emitted] [immutable] [minimized] [big] (name: main)
+asset vendors.77ab20.js 946 KiB [emitted] [immutable] [minimized] [big] (id hint: vendors)
+asset styles.css 88.1 KiB [emitted] (name: main)
+orphan modules 412 KiB [orphan] 388 modules
+
+WARNING in asset size limit: The following asset(s) exceed the recommended size limit (244 KiB).
+This can impact web performance.
+Assets:
+  main.4f9c1e.js (1.82 MiB)
+  vendors.77ab20.js (946 KiB)
+
+WARNING in ./src/charts/heatmap.worker.js
+Critical dependency: the request of a dependency is an expression
+
+WARNING in webpack performance recommendations:
+You can limit the size of your bundles by using import() or require.ensure to lazy load some parts of your application.
+
+webpack 5.99.6 compiled with 3 warnings in 48122 ms

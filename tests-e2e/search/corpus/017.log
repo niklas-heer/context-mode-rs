@@ -1,0 +1,10 @@
+2026-11-04 08:12:44.913 ERROR [http-nio-8080-exec-7] o.l.shipping.LabelController - label rendering failed
+java.lang.NullPointerException: Cannot invoke "org.lumen.shipping.Address.postalCode()" because "parcel.destination" is null
+	at org.lumen.shipping.LabelRenderer.header(LabelRenderer.java:58)
+	at org.lumen.shipping.LabelRenderer.render(LabelRenderer.java:33)
+	at org.lumen.shipping.LabelController.print(LabelController.java:74)
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+	at org.springframework.web.servlet.FrameworkServlet.service(FrameworkServlet.java:885)
+	at org.apache.tomcat.util.net.SocketProcessorBase.run(SocketProcessorBase.java:52)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+2026-11-04 08:12:44.920 WARN  [http-nio-8080-exec-7] o.l.shipping.LabelController - returning 500 for parcel 88213

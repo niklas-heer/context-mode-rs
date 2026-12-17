@@ -1,0 +1,23 @@
+   Compiling parcel-index v1.4.0 (/work/parcel/index)
+warning: unused variable: `checksum`
+  --> index/src/scan.rs:41:9
+   |
+41 |     let checksum = digest(&bytes);
+   |         ^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_checksum`
+
+error[E0382]: borrow of moved value: `manifest`
+  --> index/src/publish.rs:77:20
+   |
+63 |     let manifest = Manifest::load(root)?;
+   |         -------- move occurs because `manifest` has type `Manifest`, which does not implement the `Copy` trait
+70 |     registry.upload(manifest)?;
+   |                     -------- value moved here
+77 |     println!("{}", manifest.version);
+   |                    ^^^^^^^^^^^^^^^^ value borrowed here after move
+   |
+help: consider cloning the value if the performance cost is acceptable
+   |
+70 |     registry.upload(manifest.clone())?;
+   |                             ++++++++
+
+error: could not compile `parcel-index` (bin "parcel-index") due to 1 previous error; 1 warning emitted

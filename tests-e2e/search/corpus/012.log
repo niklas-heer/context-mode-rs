@@ -1,0 +1,23 @@
+ FAIL  src/components/__tests__/PriceTag.test.tsx
+  ● PriceTag › renders a strikethrough for discounted items
+
+    expect(received).toMatchSnapshot()
+
+    Snapshot name: `PriceTag renders a strikethrough for discounted items 1`
+
+    - Snapshot  - 1
+    + Received  + 2
+
+      <span
+    -   className="price"
+    +   className="price price--sale"
+    +   data-testid="sale"
+      >
+
+ › 1 snapshot failed.
+Snapshot Summary
+ › 1 snapshot failed from 1 test suite. Inspect your code changes or run `npm test -- -u` to update them.
+
+Test Suites: 1 failed, 46 passed, 47 total
+Tests:       1 failed, 391 passed, 392 total
+Time:        18.204 s

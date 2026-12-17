@@ -1,0 +1,19 @@
+PHPUnit 11.5.2 by Sebastian Bergmann and contributors.
+
+Runtime:       PHP 8.4.1
+Configuration: /work/greenhouse/phpunit.xml
+
+..........................W..................E.                   47 / 47 (100%)
+
+Time: 00:04.118, Memory: 38.00 MB
+
+There was 1 error:
+
+1) Greenhouse\Tests\HumidityProbeTest::testCalibrationOffset
+Greenhouse\Sensor\CalibrationException: offset table for probe HX-92 is empty
+
+/work/greenhouse/src/Sensor/HumidityProbe.php:61
+/work/greenhouse/tests/HumidityProbeTest.php:29
+
+WARNINGS!
+Tests: 47, Assertions: 133, Errors: 1, Warnings: 1.

@@ -1,0 +1,13 @@
+* Host mirror.example.org:443 was resolved.
+* IPv6: 2001:db8:40::9
+* IPv4: 198.51.100.9
+*   Trying [2001:db8:40::9]:443...
+* Immediate connect fail for 2001:db8:40::9: Network is unreachable
+*   Trying 198.51.100.9:443...
+* ALPN: curl offers h2,http/1.1
+* TLSv1.3 (OUT), TLS handshake, Client hello (1):
+* TLSv1.3 (OUT), TLS alert, certificate expired (557):
+* SSL certificate problem: certificate has expired
+* closing connection #0
+curl: (60) SSL certificate problem: certificate has expired
+More details here: https://curl.se/docs/sslcerts.html

@@ -1,0 +1,11 @@
+[2026-11-02 02:00:07,118: ERROR/ForkPoolWorker-3] Task reports.nightly.export_region[9c1b] raised unexpected: KeyError('region_code')
+Traceback (most recent call last):
+  File "/srv/reports/venv/lib/python3.13/site-packages/celery/app/trace.py", line 453, in trace_task
+    R = retval = fun(*args, **kwargs)
+  File "/srv/reports/nightly/export.py", line 71, in export_region
+    rows = self.collect(frame)
+  File "/srv/reports/nightly/export.py", line 94, in collect
+    grouped[row["region_code"]].append(row)
+            ~~~^^^^^^^^^^^^^^^
+KeyError: 'region_code'
+[2026-11-02 02:00:07,131: INFO/MainProcess] Task reports.nightly.export_region[9c1b] retry: Retry in 180s

@@ -1,0 +1,23 @@
+   Compiling tide-ledger v0.8.2 (/work/tide/crates/ledger)
+   Compiling tide-sync v0.8.2 (/work/tide/crates/sync)
+error[E0277]: `Rc<RefCell<LedgerEntry>>` cannot be sent between threads safely
+   --> crates/sync/src/fanout.rs:118:22
+    |
+118 |         tokio::spawn(async move {
+    |         ------------ ^---------
+    |         |            within this `{async block@crates/sync/src/fanout.rs:118:22}`
+    |         required by a bound introduced by this call
+    |
+    = help: the trait `Send` is not implemented for `Rc<RefCell<LedgerEntry>>`
+note: future is not `Send` as this value is used across an await
+   --> crates/sync/src/fanout.rs:124:47
+    |
+121 |             let entry = shared.clone();
+    |                 ----- has type `Rc<RefCell<LedgerEntry>>` which is not `Send`
+124 |             upstream.publish(&entry).await?;
+    |                                      ^^^^^ await occurs here
+help: consider replacing `Rc` with `Arc` and `RefCell` with a mutex
+
+For more information about this error, try `rustc --explain E0277`.
+error: could not compile `tide-sync` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

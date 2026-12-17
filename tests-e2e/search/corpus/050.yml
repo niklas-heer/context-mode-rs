@@ -1,0 +1,23 @@
+services:
+  gateway:
+    image: traefik:v3.4
+    command: ["--providers.docker=true", "--entrypoints.web.address=:8088"]
+    ports: ["8088:8088"]
+  broker:
+    image: rabbitmq:4-management
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      retries: 8
+    volumes:
+      - broker-data:/var/lib/rabbitmq
+  geocoder:
+    build: ./geocoder
+    depends_on:
+      broker:
+        condition: service_healthy
+    environment:
+      GEOCODER_REGION: baltic
+      GEOCODER_PARALLELISM: "6"
+volumes:
+  broker-data: {}

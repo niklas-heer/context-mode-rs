@@ -1,0 +1,24 @@
+[
+  {
+    "filePath": "/work/orchard-web/src/hooks/useSeatMap.js",
+    "messages": [
+      {
+        "ruleId": "react-hooks/exhaustive-deps",
+        "severity": 1,
+        "message": "React Hook useEffect has a missing dependency: 'venueId'. Either include it or remove the dependency array.",
+        "line": 33,
+        "column": 6
+      }
+    ],
+    "errorCount": 0,
+    "warningCount": 1
+  },
+  {
+    "filePath": "/work/orchard-web/src/legacy/cookieJar.js",
+    "messages": [
+      { "ruleId": "no-prototype-builtins", "severity": 2, "message": "Do not access Object.prototype method 'hasOwnProperty' from target object.", "line": 12, "column": 14 }
+    ],
+    "errorCount": 1,
+    "warningCount": 0
+  }
+]

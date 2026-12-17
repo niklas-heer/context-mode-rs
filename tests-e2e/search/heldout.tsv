@@ -1,0 +1,155 @@
+# Held-out queries. Do not tune against this file; use dev.tsv for that. Columns: kind, query, documents that answer it.
+natural	spawned future cannot be sent between threads	001
+natural	apt-get update failed resolving package mirror	007
+natural	proration billing test expected 29 but was 28	005
+natural	partial refunds go to the original card	025
+natural	resume interrupted upload missing parts	031
+natural	wildcards at the end of a word	032
+natural	opaque cursors instead of page numbers	028
+natural	poll for device code on televisions	029
+natural	missed events buffer resync board	030
+natural	watering schedule zone locked gardener	034
+natural	circuit breaker opens checkout latency	060
+natural	same measurement edited by two people, project lead picks	080
+natural	large pull requests code review three days	061
+natural	receipts printer kiosk guest VLAN	062
+natural	thermostat firmware reboots schedules overlap	059
+natural	canary invoice renderer memory limit	035
+natural	dead letter queue failed jobs requeue	056
+natural	import OPML podcast subscriptions	055
+natural	record birdsong roof microphones	054
+natural	TLS certificate runs out in less than ten days alert	053
+natural	free kerning pairs when glyph cache is destroyed	057
+natural	Umzug nach Köln verspätete Fördertechnik	063
+natural	репликация отстаёт выгрузка отчётов ночью	066
+natural	garantía dos años correa	073
+exact	attempt to subtract with overflow	020
+exact	assignment to entry in nil map	022
+exact	undefined reference to `fftwf_execute_dft_r2c'	008
+exact	Collection was modified; enumeration operation may not execute.	021
+exact	connect ECONNREFUSED 10.4.0.17:5672	019
+exact	KeyError: 'region_code'	018
+exact	SSL certificate problem: certificate has expired	075
+exact	ERESOLVE unable to resolve dependency tree	003
+exact	error[E0382]: borrow of moved value: `manifest`	002
+exact	Property 'onArchive' is missing in type	010
+exact	undefined method 'move_to_position' for nil	023
+exact	offset table for probe HX-92 is empty	016
+exact	No package matching 'hx711-dkms' is available	078
+exact	expected Membership::Suspended but nothing was raised	015
+exact	back-off 5m0s restarting failed container	035
+exact	missing permission kms.keys.update	039
+exact	Zugriff auf Verzeichnis /daten/eingang/15 verweigert	065
+exact	Critical dependency: the request of a dependency is an expression	006
+exact	candidate never became healthy	046
+identifier	checkDebugDuplicateClasses	004
+identifier	storage/src/segment.rs	020
+identifier	DiscountEngine.cs	021
+identifier	useDebouncedVenues	043
+identifier	try_acquire	041
+identifier	customer_address_current_idx	045
+identifier	proxy_read_timeout	049
+identifier	GEOCODER_PARALLELISM	050
+identifier	max_slot_wal_keep	052
+identifier	atlas_evict	057
+identifier	noUncheckedIndexedAccess	040
+identifier	exhaustive-deps	037
+identifier	UnencryptedTransport	036
+identifier	setIrrigationSched	034
+identifier	encoding_guess.rs	058
+identifier	awardForOrder	047
+identifier	score-toolbar__tempo	048
+identifier	PhotosOnCellular	080
+identifier	ConsumerLag	053
+identifier	WatchdogSec	054
+identifier	amqp/channelPool	019
+identifier	src/compose/attach	010
+identifier	aws_db_instance	009
+typo	idempotncy key header	025
+typo	provisoning profile entitlement	059
+typo	accessiblity audit contrast	059
+typo	irigation schedule	034
+typo	hertbeat missed pings	013
+typo	compacter thread died	020
+typo	retropective sprint	061
+typo	microphnes roof	054
+typo	enumaration operation modified	021
+typo	strikethrugh discounted items	012
+typo	warehose cluster primary	052
+typo	orphn modules	006
+typo	loyality card reader beeps	062
+typo	Gewächshauss Luftfeuchtigkeit	064
+typo	сертификт просрочен	067
+typo	duplicte class modules	004
+typo	reschedle race detected	014
+inflection	retrying a delivery with growing delay	026
+inflection	throttling bursts tolerating	027
+inflection	expiring cursor	028
+inflection	rotating refresh token	029
+inflection	evicting the oldest stations	042
+inflection	migrating staging databases	061
+inflection	abandoning baskets	060
+inflection	validating percentages	060
+inflection	audio drifting after seek	055
+inflection	merging positions from phones	055
+inflection	conflicting measurements editing	080
+inflection	label renderings failing parcels	017
+inflection	killing processes memory cgroups	024
+inflection	replacing replicas availability zones	009
+inflection	subscribing to channels	030
+inflection	awarding points for orders	047
+inflection	attesting provenance	051
+inflection	decoding masked payloads	013
+accent	Fordertechnik Koln	063
+accent	Gewachshaus Temperatur	064
+accent	Fuhler Eiswasserbad	064
+accent	Zeituberschreitung Gegenstelle	065
+accent	eleve inscrit presences	072
+accent	comite pedagogique	072
+accent	allergenes cantine	072
+accent	mediatheque decembre	072
+accent	almacen codigo	073
+accent	camaras frigorificas	073
+accent	pano seco	073
+accent	migracao folha pagamento	074
+accent	ferias feriados Sao Paulo	074
+accent	Conceicao video treinamento	074
+accent	Ayse Zeitarbeitsfirma	063
+accent	résume interrupted upload	031
+cjk	大阪	068
+cjk	在庫	068
+cjk	返品	068
+cjk	停電	068
+cjk	写真	069
+cjk	透過	069
+cjk	削除	069
+cjk	网关	070
+cjk	端口	070
+cjk	心跳	070
+cjk	货币	071
+cjk	门禁	071
+cjk	库存	071
+cjk	缓冲区	070
+cjk	배포	079
+cjk	승인	079
+cjk	휴일	079
+cjk	夜間バッチ	068
+cjk	画像変換	069
+noise	what was the reason that the deploy could not find the region code in the nightly export	018
+noise	please show me where we talked about the espresso machine and the printer	062
+noise	how do I verify that a webhook signature is really from them	026
+noise	which file has the thing that limits how often someone can ask, the token bucket with refill	041
+noise	why did the build say duplicate class for the geo stuff again	004
+noise	I need the part about what happens when a standby is dead and fills up the disk	052
+noise	who said that legal still has to sign the Apple agreement	059
+noise	is there anything about clocks going forward and jobs that ran twice	056
+noise	can you find the place with the enterprise plan and how many write requests per minute it gets	027
+noise	where do we keep the older releases so we can roll back the storefront	046
+noise	was there something wrong with the permission of the hunspell spellcheck dictionary	077
+noise	the load average is so high, which process was it, photoprism or exiftool	076
+noise	was sagt das Log zu dem Mandant mit der fehlenden Umsatzsteuer Nummer	065
+noise	what did we decide about refreshing staging from the anonymised snapshot every week	061
+noise	how long are deleted measurements kept in the trash before they are gone	080
+noise	which alert tells us that the meter readings arrive faster than we can store them	053
+noise	что там было про пробное восстановление резервных копий	066
+noise	where is the gateway entry that listens on port 8088 with traefik	050

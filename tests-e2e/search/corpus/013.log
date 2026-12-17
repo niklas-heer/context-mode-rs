@@ -1,0 +1,14 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 22.18s
+ Nextest run ID 5d0c8f0e with nextest profile: ci
+    Starting 344 tests across 19 binaries
+        SLOW [> 60.000s] relay::reconnect backoff_caps_at_thirty_seconds
+     TIMEOUT [ 120.004s] relay::reconnect backoff_caps_at_thirty_seconds
+  TRY 1 FAIL [   0.884s] relay::heartbeat missed_pings_close_socket
+  TRY 2 PASS [   0.871s] relay::heartbeat missed_pings_close_socket
+        PASS [   0.013s] relay::frame decodes_masked_payload
+  Cancelling due to test failure
+------------
+     Summary [ 121.310s] 341/344 tests run: 340 passed (1 flaky), 1 timed out, 3 skipped
+   FLAKY 2/2 [   0.871s] relay::heartbeat missed_pings_close_socket
+     TIMEOUT [ 120.004s] relay::reconnect backoff_caps_at_thirty_seconds
+error: test run failed

@@ -1,0 +1,14 @@
+{
+  "total": {
+    "lines": { "total": 9120, "covered": 7433, "pct": 81.5 },
+    "branches": { "total": 2204, "covered": 1411, "pct": 64.02 }
+  },
+  "/work/cashbook/ui/ledgerGrid.ts": {
+    "lines": { "total": 310, "covered": 302, "pct": 97.41 },
+    "branches": { "total": 88, "covered": 71, "pct": 80.68 }
+  },
+  "/work/cashbook/ui/taxWizard.ts": {
+    "lines": { "total": 544, "covered": 96, "pct": 17.64 },
+    "branches": { "total": 190, "covered": 12, "pct": 6.31 }
+  }
+}

@@ -1,0 +1,11 @@
+f19c2aa (HEAD -> main) fix(playback): stop audio drift after seeking in long recordings
+0b7e4d1 feat(playback): remember speed per podcast
+c88a1f0 chore: bump ffmpeg to 7.1
+7d3390b fix(sync): merge listening positions from two phones instead of taking the newer one
+51ae6c2 refactor(library): replace the folder scanner with inotify watches
+e04f7b9 feat(library): import OPML subscriptions
+a2d1c55 fix(ui): chapter titles overlapped the sleep timer on small screens
+39f0e68 docs: explain how to export a backup
+6b81d04 perf(search): build the trigram index in the background
+1cc7a93 revert: "feat(downloads): fetch episodes over metered connections"
+d40e2f7 feat(downloads): fetch episodes over metered connections

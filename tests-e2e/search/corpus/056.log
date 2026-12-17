@@ -1,0 +1,19 @@
+commit 8e2f61c0b7d94a1f3c5580d2a6be1907c4fd3321
+Author: Ilse Brandt <ilse@example.org>
+Date:   Tue Oct 27 16:40:12 2026 +0100
+
+    fix(scheduler): skip the missing hour when clocks go forward
+
+    Jobs planned between 02:00 and 03:00 local time ran twice in autumn and never in
+    spring. The planner now works in UTC and converts only for display. Existing crontab
+    entries keep their meaning.
+
+    Fixes: CRON-318
+
+commit 02ab77d95e1c4c0c8f7be6a1d3f04e9b5a6c7d88
+Author: Tomasz Wrona <tomasz@example.org>
+Date:   Mon Oct 26 09:03:55 2026 +0100
+
+    feat(scheduler): add a dead letter queue for jobs that fail five times
+
+    Operators can inspect and requeue them with `cronmill dlq replay`.

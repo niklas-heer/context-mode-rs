@@ -1,0 +1,67 @@
+# Queries for tuning. Columns: kind, query, documents that answer it.
+natural	peer dependency conflict react date range picker	003
+natural	temporary failure resolving debian mirror	007
+natural	snapshot failed price tag sale	012
+natural	checksum mismatch damaged part	031
+natural	least recently used stations memory	042
+natural	blue green switch storefront	046
+natural	bank gateway suspected but pool was too small	060
+natural	Inventur Aushilfen Zeitarbeitsfirma	063
+natural	карантин зашифрованные архивы письма	067
+exact	Temporary failure resolving 'deb.example.net'	007
+exact	Argument of type 'string | undefined' is not assignable to parameter of type 'string'.	010
+exact	race detected during execution of test	014
+exact	oom_reaper: reaped process 22817 (renderd)	024
+exact	React Hook useEffect has a missing dependency: 'venueId'	037
+exact	No route to host	078
+exact	collect2: error: ld returned 1 exit status	008
+exact	quill: spellcheck disabled	077
+identifier	RefCell<LedgerEntry>	001
+identifier	ForkPoolWorker	018
+identifier	X-Harbor-Signature	026
+identifier	authorization_pending	029
+identifier	importer/csv_dialect	058
+identifier	existsByOrderId	047
+identifier	autovacuum_naptime	052
+identifier	verbatimModule	040
+identifier	org/kite/map	004
+typo	signiture webhook verify	026
+typo	throtled retry jitter	027
+typo	undefned reference linking	008
+typo	terafform execution plan	009
+typo	espreso machine wifi	062
+typo	barcod scanning gloves	061
+typo	Brandschutzbeauftragter Gefahrgutt	063
+typo	garbge collector unfinished uploads	031
+inflection	renewing suspended memberships	015
+inflection	compacting segments panic	020
+inflection	overlapping chapter title	055
+inflection	encrypting tablets photo	080
+inflection	reverting a configuration push	060
+inflection	invalidating refresh tokens	029
+inflection	capturing authorised payments	025
+inflection	splitting importers	058
+accent	Umsatzsteuer Mandant zuruckgestellt	065
+accent	ecole climatisation devis	072
+accent	vibracion bateria telefono	073
+accent	calculo ferias	074
+accent	Schlussel Gateway koppeln	064
+accent	Helene Benoit Zoe	072
+accent	boton azul conexion	073
+accent	duplicidade decimo terceiro	074
+cjk	翻訳	068
+cjk	佐藤	068
+cjk	縮小	069
+cjk	签名	070
+cjk	促销	071
+cjk	登录	071
+cjk	결제	079
+cjk	防火墙	070
+noise	how was that again with the pager while Sven is out until Monday	059
+noise	do we have a setting for how big the body of a request to the museum site may be	049
+noise	I think there was a cron or scheduler thing that requeues after five failures	056
+noise	what does the search box do with a minus in front of a field	032
+noise	which crate failed because something was moved and then used, the manifest I think	002
+noise	tell me what the server does when a client misses two pings	030
+noise	wie war das mit der grünen Leuchte und dem schwachen Netzteil	064
+noise	where is the list of runners for the release build on mac and arm	051
