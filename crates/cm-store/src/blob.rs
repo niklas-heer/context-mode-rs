@@ -122,16 +122,6 @@ pub fn waiting(conn: &Connection, blob: i64) -> Sql<Option<(String, Format)>> {
         .transpose()
 }
 
-/// The whole text and its format.
-pub fn load(conn: &Connection, blob: i64) -> Sql<(String, Format)> {
-    let (body, format) = conn
-        .prepare_cached(
-            "SELECT t.body, b.format FROM blobs b JOIN blob_text t ON t.id = b.id WHERE b.id = ?1",
-        )?
-        .query_row([blob], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?)))?;
-    Ok((to_text(body)?, format_of(&format)))
-}
-
 /// Bytes `start..start + len` without reading the rest of the text.
 pub fn range(conn: &Connection, blob: i64, start: usize, len: usize) -> Sql<Vec<u8>> {
     let handle = conn.blob_open("main", "blob_text", "body", blob, true)?;

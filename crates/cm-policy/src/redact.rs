@@ -155,8 +155,9 @@ const BEARER: &str = "earer ";
 const NAME: u8 = 1 << 7;
 const OTHER: u8 = 1 << 6;
 
-/// For each of four neighbouring bytes, the groups of markers that have the byte at that place.
-struct Screen([[u8; 256]; 4]);
+/// For each byte value, the groups of markers that have the byte at their first, second, third and fourth place. The
+/// first place is the lowest byte of the number.
+struct Screen([u32; 256]);
 
 static SCREEN: Screen = Screen::new();
 
@@ -166,7 +167,7 @@ impl Screen {
         reason = "runs in the compiler, where a bad index is an error"
     )]
     const fn new() -> Self {
-        let mut screen = Self([[0; 256]; 4]);
+        let mut screen = Self([0; 256]);
         let mut i = 0;
         while i < TOKENS.len() {
             screen.add(TOKENS[i].start, 1 << (i % 6), false);
@@ -198,15 +199,16 @@ impl Screen {
         let bytes = marker.as_bytes();
         let mut place = 0;
         while place < 4 {
+            let here = (group as u32) << (8 * place);
             if place < bytes.len() {
-                self.0[place][bytes[place] as usize] |= group;
+                self.0[bytes[place] as usize] |= here;
                 if any_case {
-                    self.0[place][bytes[place].to_ascii_uppercase() as usize] |= group;
+                    self.0[bytes[place].to_ascii_uppercase() as usize] |= here;
                 }
             } else {
                 let mut b = 0;
                 while b < 256 {
-                    self.0[place][b] |= group;
+                    self.0[b] |= here;
                     b += 1;
                 }
             }
@@ -214,12 +216,10 @@ impl Screen {
         }
     }
 
-    /// Groups whose marker can start with these four bytes.
-    fn groups(&self, window: [u8; 4]) -> u8 {
-        let [first, second, third, fourth] = &self.0;
-        let [a, b, c, d] = window.map(usize::from);
-        let at = |table: &[u8; 256], i: usize| table.get(i).copied().unwrap_or(0);
-        at(first, a) & at(second, b) & at(third, c) & at(fourth, d)
+    /// Takes the next byte. Each byte of `seen` holds the groups whose marker fits so far, one place further than the
+    /// byte below it. The highest one is about the marker that began three bytes ago.
+    fn next(&self, seen: u32, byte: u8) -> u32 {
+        (seen << 8 | 0xFF) & self.0.get(usize::from(byte)).copied().unwrap_or(0)
     }
 }
 
@@ -242,11 +242,16 @@ pub fn redact(text: &str) -> Redacted {
         text,
         no_key_end: false,
     };
-    for (at, window) in text.as_bytes().array_windows::<4>().enumerate() {
-        let groups = SCREEN.groups(*window);
-        if groups == 0 || at < copied {
+    let mut seen = 0;
+    for (end, byte) in text.bytes().enumerate() {
+        seen = SCREEN.next(seen, byte);
+        if seen >> 24 == 0 {
             continue;
         }
+        let [.., groups] = seen.to_le_bytes();
+        let Some(at) = end.checked_sub(3).filter(|at| *at >= copied) else {
+            continue;
+        };
         let Some(secret) = scan.secret_at(at, groups) else {
             continue;
         };

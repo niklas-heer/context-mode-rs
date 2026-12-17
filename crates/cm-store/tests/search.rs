@@ -234,7 +234,7 @@ fn queries_never_reach_the_engine_as_syntax() {
         store.search(&ctx, query, &Filter::default(), 0, 5).unwrap();
         store.search_events(&ctx, query, Scope::Project, &[], 5).unwrap();
         store.search(&ctx, query, &named("decision"), 0, 5).unwrap();
-        store.excerpt(&[], query, 100).unwrap();
+        store.excerpt("a text", Format::Text, query, 100);
     }
     assert_eq!(search(store.as_ref(), &ctx, "NOT gamma").hits.len(), 1);
     assert_eq!(search(store.as_ref(), &ctx, "title:").hits.len(), 1);
@@ -570,8 +570,7 @@ fn large_texts_wait_and_the_first_reader_indexes_them() {
     // The excerpt does not need the index (hook path).
     assert!(
         store
-            .excerpt(&[stored.id], "hidden_treasure", 256)
-            .unwrap()
+            .excerpt(&big, Format::Text, "hidden_treasure", 256)
             .contains("hidden_treasure")
     );
     assert_eq!(store.health(false).unwrap().pending, 1);
@@ -653,23 +652,22 @@ fn texts_over_the_trigram_limit_are_still_found_by_words() {
 fn excerpts_are_whole_chunks_in_reading_order() {
     let home = Home::new();
     let store = home.store();
-    let ctx = home.ctx("s");
     let part = |name: &str| format!("## {name}\n\n{}\n\n", format!("{name} facts. ").repeat(20));
     let body: String = ["apples", "pears", "plums", "grapes"]
         .iter()
         .map(|n| part(n))
         .collect();
-    let id = put(store.as_ref(), &ctx, markdown("fruit", &body)).id;
-    let both = store.excerpt(&[id], "grapes apples", 900).unwrap();
+    let excerpt = |query: &str, budget| store.excerpt(&body, Format::Markdown, query, budget);
+    let both = excerpt("grapes apples", 900);
     assert_eq!(both, format!("{}{}", part("apples"), part("grapes")));
     // A chunk that does not fit is not cut; a first one that does not fit gives a snippet.
-    let one = store.excerpt(&[id], "plums", 400).unwrap();
+    let one = excerpt("plums", 400);
     assert_eq!(one, part("plums"));
-    let small = store.excerpt(&[id], "plums", 100).unwrap();
+    let small = excerpt("plums", 100);
     assert!(small.len() <= 100 && small.contains("plums"), "{small}");
     // Without a query, or when nothing fits, the start of the text.
     for query in ["", "bananas"] {
-        assert!(store.excerpt(&[id], query, 700).unwrap().starts_with("## apples"));
+        assert!(excerpt(query, 700).starts_with("## apples"));
     }
-    assert_eq!(store.excerpt(&[], "x", 100).unwrap(), "");
+    assert_eq!(store.excerpt("", Format::Text, "x", 100), "");
 }

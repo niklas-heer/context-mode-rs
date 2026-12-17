@@ -14,6 +14,7 @@ mod common;
 use std::time::{Duration, Instant};
 
 use cm_core::consts::SEARCH_HITS;
+use cm_core::store::Format;
 use cm_core::store::{EventKind, Filter, Scope, Stores, WriteBatch};
 use common::{Corpus, Home, at, event, events, fresh, put, scope, sources, text, usage};
 
@@ -74,8 +75,7 @@ fn open_and_commit() {
                 .unwrap();
         });
         measure("  excerpt of 256 B", 30, |i| {
-            let id = server.find_source(&ctx, &common::named("out")).unwrap().unwrap();
-            server.excerpt(&[id], &corpus.words[i], 256).unwrap();
+            server.excerpt(&texts[i], Format::Text, &corpus.words[i], 256);
         });
         if size > 65_536 {
             let start = Instant::now();

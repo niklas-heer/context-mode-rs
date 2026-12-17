@@ -57,7 +57,7 @@ pub(crate) fn key(call: &ToolCall) -> String {
     }
 }
 
-fn format(kind: &ToolKind, text: &str) -> Format {
+pub(crate) fn format(kind: &ToolKind, text: &str) -> Format {
     if let ToolKind::Read { path, .. } = kind {
         let name = path.rsplit('/').next().unwrap_or_default();
         return match name.rsplit_once('.').map(|(_, extension)| extension) {

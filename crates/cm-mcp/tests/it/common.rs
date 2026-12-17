@@ -18,8 +18,8 @@ use cm_core::policy::UserRule;
 use cm_core::project::Project;
 use cm_core::services::Services;
 use cm_core::store::{
-    Committed, Cursor, Event, EventKind, Filter, Health, Purge, Purged, Scope, SearchPage, SourceId, Store,
-    StoredRecording, Stores, TextPage, TimelineRow, UsageReport, WriteBatch,
+    Committed, Cursor, Event, EventKind, Filter, Format, Health, Purge, Purged, Scope, SearchPage, SourceId,
+    Store, StoredRecording, Stores, TextPage, TimelineRow, UsageReport, WriteBatch,
 };
 use cm_core::{CancelToken, Error, RequestCtx, Result, SessionId};
 use cm_mcp::{HookHandler, ToolReply, call_tool, serve, serve_bridge};
@@ -261,8 +261,8 @@ impl Store for WatchedStore {
         }
         Ok(page)
     }
-    fn excerpt(&self, sources: &[SourceId], query: &str, budget: usize) -> Result<String> {
-        self.store.excerpt(sources, query, budget)
+    fn excerpt(&self, text: &str, format: Format, query: &str, budget: usize) -> String {
+        self.store.excerpt(text, format, query, budget)
     }
     fn find_source(&self, ctx: &RequestCtx, filter: &Filter) -> Result<Option<SourceId>> {
         self.store.find_source(ctx, filter)

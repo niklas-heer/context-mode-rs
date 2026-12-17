@@ -245,7 +245,7 @@ fn reply(
         Ok(_) if whole => out.push_str(&done.text),
         Ok((store, rows)) => {
             let ids: Vec<_> = rows.sources.iter().map(|s| s.id).collect();
-            let passages = store.excerpt(&ids, query, EXCERPT).unwrap_or_default();
+            let passages = store.excerpt(&done.text, output_format(&done.text), query, EXCERPT);
             let passages = prefix(&passages, EXCERPT);
             if passages.trim().is_empty() {
                 push_line(&mut out, "No passage fits. The output starts with:");

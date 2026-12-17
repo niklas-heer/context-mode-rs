@@ -9,6 +9,9 @@ use cm_core::store::{Store, Usage, WriteBatch};
 
 use crate::{Hook, redaction, replacement, source};
 
+/// Starting a thread costs about as much as choosing an excerpt from a text of this size.
+const PARALLEL_MIN: usize = 65_536;
+
 impl Hook<'_> {
     pub(crate) fn after_tool(&self, call: &ToolCall, result: &ToolOutcome) -> Result<HookEffects> {
         if matches!(call.kind, ToolKind::Own { .. }) {
@@ -147,12 +150,23 @@ impl Hook<'_> {
         batch
             .sources
             .push(source::of_result(&self.ctx.project, call, result));
-        let committed = store.commit(&self.ctx, batch)?;
+        let query = source::query(call);
+        let format = source::format(&call.kind, &result.text);
+        let choose = || store.excerpt(&result.text, format, &query, budget.min(OUTPUT_CAP));
+        // Both take a few milliseconds for a large text, and neither needs the other.
+        let (committed, excerpt) = if result.text.len() > PARALLEL_MIN {
+            std::thread::scope(|scope| {
+                let excerpt = scope.spawn(choose);
+                let committed = store.commit(&self.ctx, batch);
+                (committed, excerpt.join().unwrap_or_default())
+            })
+        } else {
+            (store.commit(&self.ctx, batch), choose())
+        };
+        let committed = committed?;
         let Some(stored) = committed.sources.first() else {
             return Ok(HookEffects::default());
         };
-        let query = source::query(call);
-        let excerpt = store.excerpt(&[stored.id], &query, budget.min(OUTPUT_CAP))?;
         let text = replacement::text(self.agent, self.route(), call, stored, &query, &excerpt);
         let smaller = text.len() < result.text.len();
         let returned = if smaller { text.len() } else { result.text.len() };

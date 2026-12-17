@@ -51,18 +51,43 @@ pub fn pairs(run: &str) -> Vec<String> {
 
 /// Runs of letters and digits, as the tokenizer splits them, with their byte offsets.
 pub fn tokens(text: &str) -> impl Iterator<Item = (usize, &str)> {
-    let mut rest = text;
-    let mut at = 0;
+    let mut chars = Classes { text, at: 0 };
     std::iter::from_fn(move || {
-        let skip = rest.find(char::is_alphanumeric)?;
-        let tail = rest.get(skip..)?;
-        let len = tail.find(|c: char| !c.is_alphanumeric()).unwrap_or(tail.len());
-        let token = tail.get(..len)?;
-        let start = at + skip;
-        at = start + len;
-        rest = tail.get(len..)?;
-        Some((start, token))
+        let start = loop {
+            let at = chars.at;
+            if chars.next()? {
+                break at;
+            }
+        };
+        let end = loop {
+            let at = chars.at;
+            if chars.next() != Some(true) {
+                break at;
+            }
+        };
+        Some((start, text.get(start..end)?))
     })
+}
+
+/// For each character, whether it is a letter or digit. Most text is ASCII and needs no decoding.
+struct Classes<'a> {
+    text: &'a str,
+    at: usize,
+}
+
+impl Iterator for Classes<'_> {
+    type Item = bool;
+
+    fn next(&mut self) -> Option<bool> {
+        let byte = self.text.as_bytes().get(self.at)?;
+        if byte.is_ascii() {
+            self.at += 1;
+            return Some(byte.is_ascii_alphanumeric());
+        }
+        let c = self.text.get(self.at..)?.chars().next()?;
+        self.at += c.len_utf8();
+        Some(c.is_alphanumeric())
+    }
 }
 
 /// Distinct whole words of `text` in lower case, one per line. Only words that a typo can be corrected to.
@@ -235,6 +260,13 @@ mod tests {
             assert_eq!(distance(a, b), want, "{a} {b}");
             assert_eq!(distance(b, a), want, "{b} {a}");
         }
+    }
+
+    #[test]
+    fn tokens_are_runs_of_letters_and_digits() {
+        let found: Vec<_> = tokens("  a1_größe, 用户\u{2014}x").collect();
+        assert_eq!(found, [(2, "a1"), (5, "größe"), (14, "用户"), (23, "x")]);
+        assert_eq!(tokens("\u{2026} !").count(), 0);
     }
 
     #[test]

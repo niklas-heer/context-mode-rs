@@ -15,8 +15,8 @@ use cm_core::error::{Code, Error};
 use cm_core::policy::Recording;
 use cm_core::project::Project;
 use cm_core::store::{
-    Committed, Cursor, Event, EventKind, Filter, Health, Purge, Purged, Scope, SearchPage, SourceId, Store,
-    StoredRecording, Stores, TextPage, TimelineRow, UsageReport, WriteBatch,
+    Committed, Cursor, Event, EventKind, Filter, Format, Health, Purge, Purged, Scope, SearchPage, SourceId,
+    Store, StoredRecording, Stores, TextPage, TimelineRow, UsageReport, WriteBatch,
 };
 use cm_core::text::prefix;
 use cm_core::{AgentId, RequestCtx, Result};
@@ -229,21 +229,8 @@ impl Store for SqliteStore {
         })
     }
 
-    fn excerpt(&self, sources: &[SourceId], query: &str, budget: usize) -> Result<String> {
-        let texts = self.read_with(|conn| {
-            let mut texts = Vec::new();
-            for id in sources {
-                let blob = conn
-                    .prepare_cached("SELECT blob FROM sources WHERE id = ?1")?
-                    .query_row([id.0], |r| r.get(0))
-                    .optional()?;
-                if let Some(blob) = blob {
-                    texts.push(blob::load(conn, blob)?);
-                }
-            }
-            Ok(texts)
-        })?;
-        Ok(snippet::excerpt(&texts, &query::parse(query), budget))
+    fn excerpt(&self, text: &str, format: Format, query: &str, budget: usize) -> String {
+        snippet::excerpt(text, format, &query::parse(query), budget)
     }
 
     fn find_source(&self, ctx: &RequestCtx, filter: &Filter) -> Result<Option<SourceId>> {

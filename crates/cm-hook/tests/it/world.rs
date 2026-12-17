@@ -18,8 +18,8 @@ use cm_core::policy::{
 use cm_core::project::Project;
 use cm_core::services::Services;
 use cm_core::store::{
-    Committed, Cursor, Event, EventKind, Filter, Health, Purge, Purged, Scope, SearchPage, SourceId, Store,
-    StoredRecording, Stores, TextPage, TimelineRow, UsageReport, WriteBatch,
+    Committed, Cursor, Event, EventKind, Filter, Format, Health, Purge, Purged, Scope, SearchPage, SourceId,
+    Store, StoredRecording, Stores, TextPage, TimelineRow, UsageReport, WriteBatch,
 };
 use cm_core::{AgentId, Error, RequestCtx, Result};
 use serde_json::{Value, json};
@@ -225,8 +225,8 @@ impl Store for LostBets {
         Ok(session.as_str() == "s-1" && key == "shell:make")
     }
 
-    fn excerpt(&self, sources: &[SourceId], query: &str, budget: usize) -> Result<String> {
-        self.0.excerpt(sources, query, budget)
+    fn excerpt(&self, text: &str, format: Format, query: &str, budget: usize) -> String {
+        self.0.excerpt(text, format, query, budget)
     }
 
     fn index_pending(&self, _: u64) -> Result<u64> {

@@ -22,9 +22,9 @@ use crate::policy::{
 };
 use crate::project::Project;
 use crate::store::{
-    Committed, Cursor, Event, EventKind, Filter, Health, Hit, NewSource, Purge, Purged, Scope, SearchPage,
-    SourceId, Store, StoredRecording, StoredSource, Stores, TextPage, TimelineRow, Usage, UsageReport,
-    UsageRow, WriteBatch,
+    Committed, Cursor, Event, EventKind, Filter, Format, Health, Hit, NewSource, Purge, Purged, Scope,
+    SearchPage, SourceId, Store, StoredRecording, StoredSource, Stores, TextPage, TimelineRow, Usage,
+    UsageReport, UsageRow, WriteBatch,
 };
 use crate::text::{first_line, prefix};
 
@@ -212,20 +212,17 @@ impl Store for MemStore {
         })
     }
 
-    fn excerpt(&self, sources: &[SourceId], query: &str, budget: usize) -> Result<String> {
-        let s = lock(&self.0);
+    fn excerpt(&self, text: &str, _: Format, query: &str, budget: usize) -> String {
         let words: Vec<_> = query.split_whitespace().map(str::to_lowercase).collect();
         let mut out = String::new();
-        for row in s.sources.iter().filter(|r| sources.contains(&SourceId(r.id))) {
-            for line in row.new.text.lines() {
-                let wanted = words.is_empty() || words.iter().any(|w| line.to_lowercase().contains(w));
-                if wanted && out.len() + line.len() < budget {
-                    out.push_str(line);
-                    out.push('\n');
-                }
+        for line in text.lines() {
+            let wanted = words.is_empty() || words.iter().any(|w| line.to_lowercase().contains(w));
+            if wanted && out.len() + line.len() < budget {
+                out.push_str(line);
+                out.push('\n');
             }
         }
-        Ok(out)
+        out
     }
 
     fn find_source(&self, ctx: &RequestCtx, filter: &Filter) -> Result<Option<SourceId>> {

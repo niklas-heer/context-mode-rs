@@ -130,29 +130,27 @@ struct Candidate<'a> {
 
 /// Whole chunks that fit the terms best, in reading order, at most `budget` bytes.
 ///
-/// Works on the texts alone, so a hook can call it right after it stored an output that is not indexed yet.
-pub fn excerpt(texts: &[(String, Format)], terms: &[Term], budget: usize) -> String {
+/// Works on the text alone, so a hook can call it for an output that is not indexed yet.
+pub fn excerpt(text: &str, format: Format, terms: &[Term], budget: usize) -> String {
     let finder = Finder::new(terms);
     let mut counts: Vec<Vec<u32>> = Vec::new();
     let mut chunks: Vec<Candidate<'_>> = Vec::new();
     let mut with_term = vec![0_u32; terms.len()];
-    for (text, format) in texts {
-        for piece in chunk(text, *format) {
-            let body = text.get(piece.start..piece.end()).unwrap_or_default();
-            if body.trim().is_empty() {
-                continue;
-            }
-            let mut count = vec![0; terms.len()];
-            finder.each(body, |f| add(&mut count, f.term, if f.exact { 2 } else { 1 }));
-            finder.each(piece.title.as_deref().unwrap_or_default(), |f| {
-                add(&mut count, f.term, 10);
-            });
-            for (n, c) in with_term.iter_mut().zip(&count) {
-                *n += u32::from(*c > 0);
-            }
-            counts.push(count);
-            chunks.push(Candidate { body, score: 0.0 });
+    for piece in chunk(text, format) {
+        let body = text.get(piece.start..piece.end()).unwrap_or_default();
+        if body.trim().is_empty() {
+            continue;
         }
+        let mut count = vec![0; terms.len()];
+        finder.each(body, |f| add(&mut count, f.term, if f.exact { 2 } else { 1 }));
+        finder.each(piece.title.as_deref().unwrap_or_default(), |f| {
+            add(&mut count, f.term, 10);
+        });
+        for (n, c) in with_term.iter_mut().zip(&count) {
+            *n += u32::from(*c > 0);
+        }
+        counts.push(count);
+        chunks.push(Candidate { body, score: 0.0 });
     }
     let all = f64::from(u32::try_from(chunks.len()).unwrap_or(u32::MAX));
     for (chunk, count) in chunks.iter_mut().zip(&counts) {

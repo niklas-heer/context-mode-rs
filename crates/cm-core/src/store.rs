@@ -328,9 +328,10 @@ pub trait Store: Send + Sync {
         limit: usize,
     ) -> Result<SearchPage>;
 
-    /// Whole chunks of `sources` that fit `query` best, in reading order, at most `budget` bytes. Never cuts a
-    /// chunk, except that a first chunk larger than the budget gives a snippet. Works on waiting blobs too.
-    fn excerpt(&self, sources: &[SourceId], query: &str, budget: usize) -> Result<String>;
+    /// Whole chunks of `text` that fit `query` best, in reading order, at most `budget` bytes. Never cuts a chunk,
+    /// except that a first chunk larger than the budget gives a snippet. Reads and writes nothing, so it can run while
+    /// the same text is stored.
+    fn excerpt(&self, text: &str, format: Format, query: &str, budget: usize) -> String;
 
     /// Find a source by handle or label, newest first, in scope.
     fn find_source(&self, ctx: &RequestCtx, filter: &Filter) -> Result<Option<SourceId>>;

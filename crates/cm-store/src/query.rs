@@ -211,10 +211,8 @@ impl Finder {
         if !self.words.is_empty() {
             let mut folded = String::new();
             for (at, token) in tokens(text) {
-                // Most words start with another letter than any term, and folding is the slow part.
-                let first = token.bytes().next().map(|b| b.to_ascii_lowercase());
-                let possible = |w: &String| first.is_some_and(|b| !b.is_ascii()) || w.bytes().next() == first;
-                if !self.words.iter().any(|(_, w)| possible(w)) {
+                // Most words start in another way than any term, and folding is the slow part.
+                if !self.words.iter().any(|(_, w)| starts_alike(token, w)) {
                     continue;
                 }
                 fold(token, &mut folded);
@@ -245,6 +243,14 @@ impl Finder {
             }
         }
     }
+}
+
+/// False when [`relation`] cannot find the two related. `word` is folded and `token` is not.
+fn starts_alike(token: &str, word: &str) -> bool {
+    let pairs = token.bytes().zip(word.bytes()).take(3);
+    pairs
+        .take_while(|(t, _)| t.is_ascii())
+        .all(|(t, w)| t.to_ascii_lowercase() == w)
 }
 
 /// `Some(true)` for the same word, `Some(false)` for a likely other form of it.
