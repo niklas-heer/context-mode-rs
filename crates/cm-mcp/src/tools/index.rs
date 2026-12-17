@@ -99,7 +99,10 @@ fn page(call: &Call<'_>, url: &str, label: Option<String>) -> Result<ToolReply> 
     let text = decode(&fetched.body);
     let kind = fetched.content_type.as_str();
     let (text, format) = match kind {
-        "text/html" | "application/xhtml+xml" => (cm_fetch::html_to_markdown(&text), Some(Format::Markdown)),
+        "text/html" | "application/xhtml+xml" => (
+            cm_fetch::html_to_markdown_at(&text, &fetched.url),
+            Some(Format::Markdown),
+        ),
         "text/markdown" => (text, Some(Format::Markdown)),
         _ if kind == "application/json" || kind.ends_with("+json") => (text, Some(Format::Json)),
         _ if is_binary(&fetched.body) => {

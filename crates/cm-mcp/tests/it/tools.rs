@@ -1014,7 +1014,7 @@ fn ix_4_pages_are_converted_by_their_type() {
         };
         (url.to_owned(), fetched)
     };
-    let html = "<html><body><h1>Title</h1><p>Body text</p></body></html>";
+    let html = "<html><body><h1>Title</h1><p>Body <a href=\"next\">text</a></p></body></html>";
     world.services.fetcher = Arc::new(FakeFetcher(BTreeMap::from([
         page("https://a.test/doc", "text/html", html.as_bytes()),
         page("https://a.test/x.png", "image/png", b"\x89PNG\0\0"),
@@ -1026,7 +1026,7 @@ fn ix_4_pages_are_converted_by_their_type() {
     let read = named_call(&reply, "Read it in order: ", "ctx_search");
     assert_eq!(
         read_all(&world, "ctx_search", read),
-        cm_fetch::html_to_markdown(html)
+        cm_fetch::html_to_markdown_at(html, "https://a.test/doc")
     );
     world.ok(
         "ctx_index",
