@@ -1,7 +1,7 @@
 [
   {
     "name": "ctx_execute",
-    "description": "Run code in a sandbox and get its output. Use it for commands with long output, and to compute an answer from a file (`file`, path in $CTX_FILE) or a stored text (`source`, on stdin and as $CTX_SOURCE), so that only the answer reaches you.\nThe first line of the reply is `exit <code> · <bytes> B · sandbox <tier>`, then the output. Output over 16 KB, or over 4 KB with `intent`, is stored whole, and you get the passages that fit `intent` best plus the calls for the rest.\nThe worktree is the working directory. Changes to it are dropped and the network is off, unless you ask for `write` or `network` and the user's config allows it.",
+    "description": "Run code in a sandbox and get its output. Use it for commands with long output, and to compute an answer from a file (`file`, path in $CTX_FILE) or a stored text (`source`, on stdin and as $CTX_SOURCE), so that only the answer reaches you.\nThe first line of the reply is `exit <code> · <bytes> B · sandbox <tier>`, then the output. Output over 16 KB, or over 4 KB with `intent`, is stored whole, and you get the passages that fit `intent` best plus the calls for the rest.\nThe worktree is the working directory. Changes to it are dropped and the network is off, unless you ask for `write` or `network` and the user's config allows it.\n`morrow` code is a pure program with `pub fn main() -> String`. `import host` gives it `host.read_file(path)`, `host.file()`, `host.source()` and `host.print(text)`.",
     "inputSchema": {
       "type": "object",
       "properties": {

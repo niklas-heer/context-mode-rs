@@ -77,7 +77,9 @@ fn execute() -> Parts {
          16 KB, or over 4 KB with `intent`, is stored whole, and you get the passages that fit `intent` best plus \
          the calls for the rest.\n\
          The worktree is the working directory. Changes to it are dropped and the network is off, unless you ask for \
-         `write` or `network` and the user's config allows it.",
+         `write` or `network` and the user's config allows it.\n\
+         `morrow` code is a pure program with `pub fn main() -> String`. `import host` gives it `host.read_file(path)`, \
+         `host.file()`, `host.source()` and `host.print(text)`.",
         json!({
             "language": { "type": "string", "enum": languages },
             "code": { "type": "string" },
