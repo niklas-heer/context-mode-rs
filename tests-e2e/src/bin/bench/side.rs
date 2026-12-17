@@ -101,6 +101,7 @@ impl Side {
         let mut server = self.serve(State::Empty.name())?;
         server.tool_ok("ctx_search", &json!({"queries": ["anything"]}))?;
         server.close();
+        self.use_store(State::Empty.name(), launcher, events)?;
 
         self.reset("check", State::Empty)?;
         self.check_hooks(launcher, events)?;
@@ -114,11 +115,25 @@ impl Side {
             chunks += number_before(&reply, "chunk").unwrap_or(0);
         }
         server.close();
+        self.use_store(State::Populated.name(), launcher, events)?;
         self.notes.push(if chunks == 0 {
             "ctx_index does not say how many chunks it stored".into()
         } else {
             format!("ctx_index reports {chunks} chunks in the populated store")
         });
+        Ok(())
+    }
+
+    /// A few small events after the server has ended. A store in use was last written by a hook. The first write after
+    /// a server has tidied up can cost more, and no measured run should be that one each time.
+    fn use_store(&self, home: &str, launcher: &mut Launcher, events: &Path) -> Result<(), String> {
+        let mut rng = Rng::new(0x05ED);
+        let file = events.join("use.json");
+        for i in 0..3 {
+            let event = event(Work::Allow, &format!("use{i}"), &mut rng, &self.project);
+            write(&file, &event.to_string())?;
+            launcher.run(&self.hook, &self.project, &self.env(home), Some(&file))?;
+        }
         Ok(())
     }
 

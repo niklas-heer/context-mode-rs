@@ -20,6 +20,9 @@ use crate::scope::{IN_SCOPE, Named, Occurrence, TIER, View, occurrences};
 use crate::snippet::snippet;
 use crate::words::{Corrector, tokens};
 
+/// Rows with at least this part of the best score are about as relevant as the best one.
+const CLOSE: f64 = 0.8;
+
 /// Longest title of a journal row.
 const EVENT_TITLE_MAX: usize = 120;
 
@@ -40,14 +43,14 @@ struct Match {
 /// Order matches: nearest tier first, then by BM25 alone or fused with recency (SE-2).
 ///
 /// A query of several words also matches rows that have only one common word of it. Such a row gets no credit for
-/// being new: recency counts from half of the best score of the tier.
+/// being new: recency counts from [`CLOSE`] of the best score of the tier.
 fn rank(rows: &mut [Match], fuse: bool, terms: usize) {
     rows.sort_unstable_by(|a, b| a.tier.cmp(&b.tier).then(b.score.total_cmp(&a.score)));
     for tier in rows.chunk_by_mut(|a, b| a.tier == b.tier) {
         add_places(tier, |m| m.score.to_bits());
         if fuse {
             let best = tier.first().map_or(0.0, |m| m.score);
-            let floor = if terms > 1 { best / 2.0 } else { 0.0 };
+            let floor = if terms > 1 { best * CLOSE } else { 0.0 };
             let strong = tier.partition_point(|m| m.score >= floor);
             if let Some(strong) = tier.get_mut(..strong) {
                 strong.sort_unstable_by_key(|m| Reverse(m.at_ms));

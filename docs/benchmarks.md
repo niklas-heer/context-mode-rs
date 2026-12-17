@@ -32,7 +32,7 @@ cargo test -p tests-e2e --test search_quality -- --nocapture   # search quality 
   (10 for 100 measured rounds).
 - Each event has its own text, so nothing can be answered from an earlier run.
 - For the empty and the populated store, every run starts from an exact copy of the same store. The copy is on disk and in memory
-  before the clock starts.
+  before the clock starts. After the store was built, its server ended and three small hook events ran, as in normal use.
 - Replies are checked and not only exit codes. "Allow" must not deny. "Deny" must deny. "After tool" must replace the result with at
   most half its size and name `ctx_search`. Before the run, the stored text of each size is searched and must be found. A run that
   fails the check is listed and its time does not count.
