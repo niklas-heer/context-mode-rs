@@ -9,7 +9,6 @@ description = "Agent table and translation of hook events and replies"
 
 [dependencies]
 cm-core.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true
 

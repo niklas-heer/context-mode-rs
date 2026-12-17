@@ -238,7 +238,6 @@ name = "cm-adapters"
 version = "0.1.0"
 dependencies = [
  "cm-core",
- "serde",
  "serde_json",
  "tempfile",
  "toml",
