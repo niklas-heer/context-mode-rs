@@ -7,7 +7,7 @@ use cm_core::agent::ReplaceScope;
 use cm_core::consts::{HOOK_INPUT_MAX, OUTPUT_CAP, REPLACE_TRIGGER};
 use cm_core::event::{HookEffects, HookEvent, Payload, Route, ToolCall, ToolKind, ToolOutcome, Verdict};
 use cm_core::policy::{PostContext, PostDecision};
-use cm_core::store::{Store, Usage, WriteBatch};
+use cm_core::store::{EventKind, NewEvent, Store, Usage, WriteBatch};
 
 use crate::{Hook, redaction, replacement, source};
 
@@ -36,6 +36,9 @@ impl Hook<'_> {
         let Payload::PostTool { call, result } = &clean.payload else {
             return Ok(HookEffects::default());
         };
+        if self.event.subagent.is_some() {
+            self.keep_for_main_thread(&mut batch.events)?;
+        }
         // A success closes an earlier error of the same call (CS-3). Other successes are too many to journal.
         if let Some(row) = cm_session::resolving_row(&clean) {
             let open = self
@@ -70,6 +73,24 @@ impl Hook<'_> {
                 Ok(HookEffects::default())
             }
         }
+    }
+
+    /// A subagent tells the main thread what it found, and its failed attempts are its own business. What it changed
+    /// and what it repaired concern the session.
+    fn keep_for_main_thread(&self, rows: &mut Vec<NewEvent>) -> Result<()> {
+        let mut kept = Vec::new();
+        for row in rows.drain(..) {
+            let repairs = row.ok
+                && self
+                    .store()?
+                    .latest_event(&self.ctx.session, row.kind, Some(&row.key))?
+                    .is_some_and(|e| !e.ok);
+            if repairs || row.kind == EventKind::Edit {
+                kept.push(row);
+            }
+        }
+        *rows = kept;
+        Ok(())
     }
 
     fn decide(

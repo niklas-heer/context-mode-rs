@@ -63,7 +63,7 @@ impl Hook<'_> {
             if at_prompt && store.take_compaction_pending(&self.ctx.session)? {
                 state = self.state_block(&store.session_events(&self.ctx.session)?);
             }
-            recall = self.recall(&*store, &text)?;
+            recall = self.recall(&*store, &text, &state)?;
         }
         let clean = HookEvent {
             payload: Payload::Prompt { text },
@@ -88,7 +88,8 @@ impl Hook<'_> {
         cm_session::state_block(rows, &weights, &resume, STATE_BUDGET)
     }
 
-    fn recall(&self, store: &dyn Store, prompt: &str) -> Result<(String, Vec<i64>)> {
+    /// Rows that match the prompt and are not in `state`, which the agent gets at the same time.
+    fn recall(&self, store: &dyn Store, prompt: &str, state: &str) -> Result<(String, Vec<i64>)> {
         const KINDS: [EventKind; 6] = [
             EventKind::Prompt,
             EventKind::Edit,
@@ -101,8 +102,9 @@ impl Hook<'_> {
         if !compacted {
             return Ok((String::new(), Vec::new()));
         }
-        let candidates = store.search_events(&self.ctx, prompt, Scope::Session, &KINDS, CANDIDATES)?;
+        let mut candidates = store.search_events(&self.ctx, prompt, Scope::Session, &KINDS, CANDIDATES)?;
         let resume = self.agent.tool_name("ctx_resume");
+        candidates.retain(|row| !cm_session::shows(state, row, &resume));
         Ok(cm_session::recall_block(
             &candidates,
             &shown,
