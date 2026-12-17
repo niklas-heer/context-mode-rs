@@ -75,7 +75,10 @@ all numbers and the differences between the programs.
 
 ## Limits
 
-- **No real model has used it yet.** Claude Code, Codex and Pi ran with it against a fake model server. For the other eight agents, the tests send
+- **With Claude Code it saved no money in our test.** Claude Sonnet 5.5 did four kinds of tasks with and without it. Claude Code already saves
+  long output to a file, and the model filters by itself. Reviewing long diffs cost about a quarter more
+  ([numbers](docs/benchmarks.md#with-a-real-model)).
+- **The other agents have not run with a real model.** Codex and Pi ran with it against a fake model server. For the other eight agents, the tests send
   events in the format that each vendor documents. [docs/adapters.md](docs/adapters.md) lists what was checked and what is assumed.
 - **Only Linux is tested.** On macOS and Windows, only Morrow code can run in `ctx_execute`.
 - **A run in the sandbox starts slower than a plain process.** A search right after a very large result waits until that result is indexed.

@@ -160,3 +160,25 @@ fixed before that run and did not change after it.
 
 All seven misses of the original are Chinese, Japanese or Korean words. A perfect score mostly says that this test is easy: 80 short documents
 and 60 logs, all written by us. It catches a search that gets worse. It does not show how good search is in a large real project.
+
+## With a real model
+
+On 2026-12-17, Claude Code 2.1.351 with Claude Sonnet 5.5 did the same tasks with and without our hooks and server. Every answer
+named the right causes, files or notes, and every review covered all eight commits. These are means. Cost is the list price that Claude Code reports.
+
+| Task | Runs each | Steps without | Steps with | Cost without | Cost with | Largest context without | Largest context with |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| Find three failures in a log of 470 KB | 3 | 4.0 | 4.0 | $0.052 | $0.053 | 24,600 | 22,700 |
+| Explain a mechanism from the code | 3 | 6.3 | 9.7 | $0.107 | $0.108 | 33,400 | 33,700 |
+| Review the diffs of eight commits | 3 | 5.0 | 12.3 | $0.137 | $0.174 | 41,700 | 47,700 |
+| Answer a question from 170 Markdown notes | 8 | 3.6 | 4.3 | $0.047 | $0.049 | 21,700 | 22,200 |
+
+- The model filtered large output itself with `grep` and `tail`, so little was left to save.
+- For a review the model needs the whole text. It then fetched in parts what we had shortened.
+- With 170 indexed notes and an instruction to use `ctx_search` first, the model still used its own Grep in all eight runs.
+- After a compaction, both variants still knew the decisions and found a line of a command that could run only once. Claude Code keeps long
+  output in a file of the session.
+- An excerpt of 256 B, ranked by the words of the command, hid the only warning in 300 lines. Since then, HK-6b applies. Only the review was
+  measured again after that change.
+
+A few runs of one model on small tasks show no more than a direction. Long sessions over hours were not tested.

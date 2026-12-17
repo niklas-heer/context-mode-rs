@@ -8,8 +8,8 @@ belongs to requirement AG-1 and section 10 of [behavior.md](behavior.md). The me
 ## How well each format was checked
 
 "Docs" means the vendor's public documentation. "Source" means the vendor's public repository. "Types" means type definitions that the
-vendor ships. "Run" means that the agent itself ran with our hooks and our server, while a fake model server on localhost played its model. No
-format was checked with a real model.
+vendor ships. "Run" means that the agent itself ran with our hooks and our server, while a fake model server on localhost played its model. Claude
+Code also ran with a real model.
 
 | Agent | Checked against | Date | Assumed, not verified |
 |---|---|---|---|
