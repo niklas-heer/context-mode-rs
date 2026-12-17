@@ -652,7 +652,7 @@ fn codex_hooks_count_as_enabled_and_the_trust_step_is_explained() {
     );
     let report = tests_e2e::doctor::report(&mut Mcp::start(&world, "codex"));
     assert_eq!(
-        report.row(&["hook", "regist"]).status,
+        report.row(&["| hooks"]).status,
         tests_e2e::doctor::Status::Pass,
         "{}",
         report.text

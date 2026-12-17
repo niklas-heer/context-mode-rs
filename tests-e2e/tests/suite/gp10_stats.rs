@@ -136,7 +136,10 @@ fn a_call_counts_for_the_session_that_made_it() {
     other.call("ctx_execute", &world.project, "busy", &run).ok();
     let after = stats("quiet");
     let busy = stats("busy");
-    let own = |text: &str| lines(text, "session").join("\n");
+    let own = |text: &str| {
+        let (_, rest) = text.split_once("This session").unwrap();
+        rest.split("This project").next().unwrap().to_owned()
+    };
     assert_ne!(before, after, "the project total does not change");
     assert_ne!(own(&after), own(&busy), "both sessions have the same numbers");
 }

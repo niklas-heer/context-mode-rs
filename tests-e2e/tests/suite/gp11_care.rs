@@ -105,7 +105,7 @@ fn a_moved_binary_is_noticed() {
         std::fs::write(&hook.file, text.replace(ours, "/opt/removed/context-mode-rs")).unwrap();
     }
     let report = doctor::report(&mut Mcp::start(&world, AGENT));
-    assert_ne!(report.row(&["hook"]).status, Status::Pass, "{}", report.text);
+    assert_ne!(report.row(&["| hooks"]).status, Status::Pass, "{}", report.text);
 }
 
 // DR-2
@@ -163,8 +163,8 @@ fn a_hook_is_seen_after_it_ran() {
     session.fire(&Event::Start(Source::Startup));
     session.say("hello");
     let after = doctor::report(&mut Mcp::start(&world, AGENT));
-    assert_ne!(before.row(&["journal"]).text, after.row(&["journal"]).text);
-    assert_eq!(after.row(&["journal"]).status, Status::Pass, "{}", after.text);
+    assert_eq!(before.row(&["hook-seen"]).status, Status::Warn, "{}", before.text);
+    assert_eq!(after.row(&["hook-seen"]).status, Status::Pass, "{}", after.text);
 }
 
 // SQ-5: the schema version is the `user_version` in bytes 60 to 63 of an SQLite file

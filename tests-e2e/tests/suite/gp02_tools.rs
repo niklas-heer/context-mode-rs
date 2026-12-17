@@ -416,7 +416,7 @@ fn each_tool_answers_a_simple_call() {
     server.index("note", "the lighthouse keeper").has("note");
     server.search("lighthouse").has("note");
     for (tool, args) in [
-        ("ctx_resume", json!({})),
+        ("ctx_resume", json!({"session": "quiet"})),
         ("ctx_stats", json!({})),
         ("ctx_doctor", json!({})),
         ("ctx_purge", json!({"project": true})),

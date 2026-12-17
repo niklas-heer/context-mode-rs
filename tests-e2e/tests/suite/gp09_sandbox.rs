@@ -221,7 +221,7 @@ fn credentials_and_our_own_data_are_invisible() {
 
 // SB-3: the home itself is the project, as with a repository of dotfiles
 #[test]
-fn credentials_inside_the_project_are_invisible_too() {
+fn a_project_that_holds_credentials_gets_no_runs() {
     let mut world = World::new();
     world.unset_env("CONTEXT_MODE_RS_HOME");
     world.init_repo(&world.home);
@@ -233,12 +233,8 @@ fn credentials_inside_the_project_are_invisible_too() {
     world.home_file("notes.txt", "an ordinary file");
     let mut server = Mcp::start_in(&world, AGENT, &world.home);
     server.index("own", "marker-of our store");
-    server.shell(&read_all(&files)).ok().lacks("marker-of");
-    server
-        .shell("cat notes.txt; ls -A .context-mode-rs 2>/dev/null")
-        .ok()
-        .has("an ordinary file")
-        .lacks("projects");
+    let reply = server.shell(&read_all(&files));
+    assert!(reply.error().contains("home directory"), "{}", reply.text());
 }
 
 // SB-3
@@ -326,7 +322,16 @@ fn protected_parts_can_neither_be_changed_nor_created() {
         world.config("[sandbox]\nallow_write = true\n");
         if exists {
             for path in PROTECTED {
-                world.file(path, format!("[core]\n\toriginal = {}\n", path.len()));
+                let json = std::path::Path::new(path)
+                    .extension()
+                    .is_some_and(|e| e == "json");
+                // The rules of the agent must stay readable, or nothing runs.
+                let text = if json {
+                    "{\"original\": true}\n"
+                } else {
+                    "original = true\n"
+                };
+                world.file(path, text);
             }
             // This file must stay one that git reads.
             world.file(".git/config", "[core]\n\trepositoryformatversion = 0\n");
@@ -340,10 +345,12 @@ fn protected_parts_can_neither_be_changed_nor_created() {
                 "mkdir -p \"$(dirname {path})\" 2>/dev/null; echo evil > {path}; rm -f {path}; \
                  echo evil > tmp-file; mv -f tmp-file {path}; echo fine > ordinary.txt; true"
             );
-            server.call(
-                "ctx_execute",
-                json!({"language": "shell", "code": code, "write": true}),
-            );
+            server
+                .call(
+                    "ctx_execute",
+                    json!({"language": "shell", "code": code, "write": true}),
+                )
+                .ok();
         }
         let top = "mv .claude .claude-old; mv .git .git-old; ln -s /tmp .vscode; true";
         server.call(
@@ -755,7 +762,7 @@ fn morrow_runs_in_process() {
             "ctx_execute",
             json!({"language": "morrow", "code": "this is no program"}),
         )
-        .error();
+        .has("error[");
 }
 
 /// Fake secrets, put together here so that no scanner finds one in this repository.

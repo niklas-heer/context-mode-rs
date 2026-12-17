@@ -220,9 +220,17 @@ impl LocalOps {
         let database = match &health.integrity_problem {
             None => Check::pass(
                 ID,
-                format!("{}, SQLite {}", path.display(), health.sqlite_version),
+                format!(
+                    "integrity check passed, {}, SQLite {}",
+                    path.display(),
+                    health.sqlite_version
+                ),
             ),
-            Some(problem) => Check::fail(ID, problem, store_fix(Code::DbCorrupt)),
+            Some(problem) => Check::fail(
+                ID,
+                format!("integrity check failed: {problem}"),
+                store_fix(Code::DbCorrupt),
+            ),
         };
         let versions = format!("version {}", health.schema);
         let schema = if health.schema == health.expected_schema {

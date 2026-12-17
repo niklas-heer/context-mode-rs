@@ -271,7 +271,7 @@ fn a_timeout_ends_the_whole_tree_and_runs_nothing_again() {
     let reply = server.call("ctx_execute", args);
     assert!(start.elapsed() < Duration::from_secs(8), "{:?}", start.elapsed());
     assert!(reply.is_error);
-    reply.has("TIMEOUT");
+    reply.has("exit timeout");
     sleeper.assert_gone_within(CANCEL);
     assert!(
         !until(Duration::from_millis(600), || !sleeper.pids().is_empty()),
@@ -391,7 +391,7 @@ fn runs_leave_no_temporary_files() {
         .call("ctx_execute", run("python", "open('/tmp/c', 'w').write('c')"))
         .ok();
     let stopped = json!({"language": "shell", "code": "echo a > new.txt; sleep 60", "timeoutMs": 1_000});
-    server.call("ctx_execute", stopped).has("TIMEOUT");
+    server.call("ctx_execute", stopped).has("exit timeout");
     assert!(server.finish().is_some());
     let left: Vec<_> = std::fs::read_dir(world.outside("tmp"))
         .unwrap()

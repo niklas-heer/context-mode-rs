@@ -15,6 +15,8 @@ use crate::world::{World, write};
 pub fn built_in(world: &World) -> String {
     let file = world.outside("policies/built-in.mr");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    // `init` never writes over a file.
+    let _ = std::fs::remove_file(&file);
     let output = world.run(&["policy", "init", file.to_str().unwrap()]).ok();
     let source = std::fs::read_to_string(&file).unwrap_or(output);
     assert!(source.contains("fn pre_tool("), "not a policy: {source}");

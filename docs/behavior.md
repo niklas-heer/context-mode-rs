@@ -93,7 +93,7 @@ Lifecycle:
 ### ctx_batch `{commands[], queries[], network?, write?}`
 
 - **BA-1** Runs each shell command in the sandbox, at most 4 at a time, and indexes each output. One timeout bounds the whole call. A failing command does not stop the others.
-- **BA-2** Answers each query over the outputs of this call first, then over the session. A chunk is returned once per call, also when several queries match it.
+- **BA-2** Answers each query over the outputs of this call first, then over the session, or over the worktree when the session is not known. A chunk is returned once per call, also when several queries match it.
 - **BA-3** A footer lists each command with its exit code and size. Byte share per query keeps the reply under `OUTPUT_CAP`.
 
 ### ctx_index `{path | content | url, source?}` (exactly one of the first three)
@@ -202,7 +202,7 @@ Canonical events: session start, user prompt, before tool, after tool, before co
 - **SB-1** Linux tier `bwrap`: new user, mount, pid, ipc, uts, cgroup and network namespaces; read-only system directories; private `/tmp`, `/dev`, `/proc`; a private empty home; new session; dies with its parent.
 - **SB-2** The run sees a private writable copy of the worktree (an overlay). Its changes are dropped at the end, so a run has no side effects and is safe to approve automatically. `.git` is readable. With `write: true` and `sandbox.allow_write` in the user's config, changes persist, except that these parts stay read-only: a `.git` file of a linked worktree, `.git/hooks`, `.git/config`, `.gitmodules`, and agent configuration (`.claude`, `.codex`, `.gemini`, `.qwen`, `.kiro`, `.vscode`, `.mcp.json` and similar), because code that runs outside the sandbox reads them. The reply names each changed file that a program outside may execute (`.gitattributes`, `.envrc`, `.cargo/config.toml`, `mise.toml`, `package.json`, `build.rs`, `Makefile` and similar).
 - **SB-2b** A protected path that does not exist cannot be created either. A protected path that is a symlink stops the run.
-- **SB-3** Not visible at all: our whole data directory (store, config, policy), SSH and GPG keys, cloud and package registry credentials, browser data, the agent's login files, the Docker and D-Bus sockets.
+- **SB-3** Not visible at all: our whole data directory (store, config, policy), SSH and GPG keys, cloud and package registry credentials, browser data, the agent's login files, the Docker and D-Bus sockets. A project that is or contains the home directory, or lies inside a credential directory, gets no runs at all.
 - **SB-4** Toolchain directories in the home (for example `~/.cargo/bin`, `~/.rustup`, mise, nvm, pyenv) are mounted read-only.
 - **SB-5** No network by default. `network: true` needs `sandbox.allow_network` in the user's config and the policy's consent. A run that fails because of this says so in one line.
 - **SB-6** Limits: wall time, memory, processes, file size, open files, core dumps off, output bytes captured. A cgroup holds the memory and process limits where systemd offers one. Without it, doctor says that these limits are missing. `RLIMIT_AS` and `RLIMIT_NPROC` are not used: the first breaks Node.js, the second counts all processes of the user.

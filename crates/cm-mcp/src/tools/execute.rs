@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use cm_core::consts::{EXEC_TIMEOUT_MS, OUTPUT_CAP, REPLACE_TRIGGER};
+use cm_core::consts::{CAPTURE_MAX, EXEC_TIMEOUT_MS, OUTPUT_CAP, REPLACE_TRIGGER};
 use cm_core::context::now_ms;
 use cm_core::exec::{ApprovedExec, ExecOutcome, ExecRequest, ExitKind, Language};
 use cm_core::policy::Recording;
@@ -54,9 +54,10 @@ impl Finished {
                 "The run was stopped after {} ms. What it printed until then is kept. It was not started again",
                 outcome.elapsed.as_millis()
             )),
-            ExitKind::OutputLimit => {
-                Some("The run printed too much and was stopped. What was captured is kept".to_owned())
-            }
+            ExitKind::OutputLimit => Some(format!(
+                "The run printed more than {} MiB and was stopped. What it printed until then is kept",
+                CAPTURE_MAX >> 20
+            )),
             _ => None,
         };
         let notes = stopped.iter().chain(&outcome.notes).take(NOTES_MAX);

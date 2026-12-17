@@ -137,6 +137,10 @@ fn hooks_row(setup: &Setup, agent: AgentId, targets: &[Target]) -> Check {
         let detail = format!("{place} has no hook for {}", missing.join(", "));
         return Check::fail(ID, detail, setup_fix(agent));
     }
+    if let Some(gone) = ours.iter().find_map(|(_, handler)| missing_program(handler)) {
+        let detail = format!("{place} starts {gone}, which does not exist");
+        return Check::fail(ID, detail, setup_fix(agent));
+    }
     if let Some((file, key)) = hooks_switch(setup, agent) {
         let detail = format!("hooks are switched off by `{key}` in {}", file.display());
         return Check::fail(ID, detail, format!("Change `{key}` in {}", file.display()));
@@ -147,6 +151,16 @@ fn hooks_row(setup: &Setup, agent: AgentId, targets: &[Target]) -> Check {
         ""
     };
     Check::pass(ID, format!("{} events in {place}{note}", wanted.len()))
+}
+
+/// The program that a handler of ours starts, when there is no such file. Setup writes it with its whole path.
+fn missing_program(handler: &Value) -> Option<String> {
+    let line = handler.get("command")?.as_str()?;
+    let program = match line.strip_prefix('\'') {
+        Some(quoted) => quoted.split('\'').next()?,
+        None => line.split(' ').next()?,
+    };
+    (program.starts_with('/') && !Path::new(program).exists()).then(|| program.to_owned())
 }
 
 /// The setting that turns all hooks off, when it does.

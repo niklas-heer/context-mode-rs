@@ -110,7 +110,7 @@ impl ApprovedExec {
 pub enum Tier {
     /// Namespaces through bubblewrap, plus Landlock, seccomp and limits.
     Bwrap,
-    /// Landlock, seccomp and limits. The worktree is read-only unless `write` is granted.
+    /// Landlock, seccomp and limits. The worktree is read-only, and a run that asks to write is refused (SB-8).
     Landlock,
     /// In process, capability bounded.
     Morrow,

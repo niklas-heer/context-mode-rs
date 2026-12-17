@@ -69,6 +69,11 @@ pub fn run(call: &Call<'_>, args: &Args<'_>) -> Result<ToolReply> {
             batch.sources.len() - 1
         }));
     }
+    if let [Err(first), rest @ ..] = results.as_slice()
+        && rest.iter().all(|r| r.as_ref().is_err_and(|e| e == first))
+    {
+        return Err(first.clone());
+    }
     let widest = footer(
         call,
         &commands,
@@ -210,14 +215,18 @@ fn answer(
         } else {
             store.search(call.ctx, query, &here, 0, SEARCH_HITS)?
         };
-        let session = call.ctx.session.is_known();
+        let (scope, place) = if call.ctx.session.is_known() {
+            (Scope::Session, "session")
+        } else {
+            (Scope::Worktree, "worktree")
+        };
         let wanted = SEARCH_HITS.saturating_sub(page.hits.len());
-        if session && wanted > 0 {
+        if wanted > 0 {
             let filter = Filter {
-                scope: Scope::Session,
+                scope,
                 ..Filter::default()
             };
-            // The session also holds this call's output, so ask for enough to fill the page without it.
+            // The scope also holds this call's output, so ask for enough to fill the page without it.
             let more = store.search(call.ctx, query, &filter, 0, SEARCH_HITS)?;
             let known: BTreeSet<_> = page.hits.iter().map(|h| h.chunk).collect();
             page.more |= more.more;
@@ -225,7 +234,6 @@ fn answer(
             let fresh = more.hits.into_iter().filter(|h| !known.contains(&h.chunk));
             page.hits.extend(fresh.take(wanted));
         }
-        let scope = if session { Scope::Session } else { Scope::Worktree };
         let more = call.next(
             "ctx_search",
             &json!({ "queries": [query], "scope": scope.as_str() }),
@@ -234,10 +242,7 @@ fn answer(
             query,
             page: &page,
             heading: true,
-            none: format!(
-                "No match in the output of these commands{}.",
-                if session { " or in this session" } else { "" }
-            ),
+            none: format!("No match in the output of these commands or in this {place}."),
         };
         hits.write(&mut out, &mut seen, share, |_| more.clone());
     }

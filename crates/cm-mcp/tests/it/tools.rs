@@ -504,7 +504,7 @@ fn ex_11_a_refused_run_does_not_start() {
         "ctx_batch",
         json!({ "commands": ["rm a", "rm b"], "queries": ["x"] }),
     );
-    assert!(reply.is_error && reply.blocks[0].contains("1. DENIED: rm is denied"));
+    assert!(reply.is_error && reply.blocks[0].contains("DENIED: rm is denied"));
     assert_eq!(world.runs.started(), 0);
     // Our own reads follow the user's rules too.
     world.write("secrets.txt", "x");
