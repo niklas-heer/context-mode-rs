@@ -252,7 +252,7 @@ fn opencode_rules_respect_that_the_last_match_wins() {
             r#"{"permission": {"*": "ask", "bash": {"git *": "allow", "rm *": "deny", "curl ?": "deny"}, "read": "allow",
                 "edit": {"*": "deny", "docs/*.md": "allow"}, "webfetch": {"https://evil.test/*": "deny"}, "task": "deny"}}"#,
         ),
-        // The project allows what the user's file denied.
+        // The project allows what the user's file denied. That has no effect for us.
         (
             "app/opencode.jsonc",
             "{\"permission\": {\"bash\": {\"rm *\": \"allow\"}}, /* old */ \"tools\": {\"skill\": false}}",
@@ -260,12 +260,13 @@ fn opencode_rules_respect_that_the_last_match_wins() {
     ]);
     let expected = "\
 deny Named(\"task\") (all)
-deny Named(\"skill\") (all)
 ask Shell (all)
+deny Shell rm *
 ask Shell curl *
 ask Edit (all)
 ask Fetch (all)
 deny Fetch domain:evil.test
+deny Named(\"skill\") (all)
 ";
     assert_eq!(files.shown(OpenCode), expected);
     let all = Files::new(&[("app/opencode.json", r#"{"permission": "deny"}"#)]);

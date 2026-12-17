@@ -27,14 +27,23 @@ struct Step {
 
 pub(super) fn rules(env: &Env, worktree: &Path) -> Result<Vec<UserRule>> {
     let user = config_dir(AgentId::OpenCode, env);
-    let mut files = Vec::new();
+    let mut own = Vec::new();
     for name in ["config.json", "opencode.json", "opencode.jsonc"] {
-        files.push(user.join(name));
+        own.push(user.join(name));
     }
-    files.extend(env.var("OPENCODE_CONFIG").map(PathBuf::from));
-    for dir in [worktree.to_path_buf(), worktree.join(".opencode")] {
-        files.extend(["opencode.json", "opencode.jsonc"].map(|name| dir.join(name)));
-    }
+    own.extend(env.var("OPENCODE_CONFIG").map(PathBuf::from));
+    let places = [worktree.to_path_buf(), worktree.join(".opencode")];
+    let project = places
+        .iter()
+        .flat_map(|dir| ["opencode.json", "opencode.jsonc"].map(|name| dir.join(name)));
+    // For OpenCode, the project wins. For us, a repository can add rules and cannot lift one of the user's.
+    let mut rules = rules_of(own, worktree)?;
+    rules.extend(rules_of(project, worktree)?);
+    Ok(rules)
+}
+
+/// The rules of files that override each other.
+fn rules_of(files: impl IntoIterator<Item = PathBuf>, worktree: &Path) -> Result<Vec<UserRule>> {
     // Later files add to earlier ones and win for the same pattern.
     let mut lists: [Vec<Step>; TOOLS.len()] = Default::default();
     let mut named = Vec::new();
