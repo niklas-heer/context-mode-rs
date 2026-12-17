@@ -11,9 +11,5 @@ description = "Compaction state, recall, decisions and the stats report"
 cm-core.workspace = true
 serde_json.workspace = true
 
-[dev-dependencies]
-cm-core = { workspace = true, features = ["fakes"] }
-tempfile.workspace = true
-
 [lints]
 workspace = true
