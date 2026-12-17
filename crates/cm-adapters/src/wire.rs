@@ -172,6 +172,7 @@ fn opencode(fields: &Map<String, Value>) -> Option<Wire<'_>> {
         "tool.execute.before" | "execute.before" => Kind::PreTool,
         "tool.execute.after" | "execute.after" => Kind::PostTool,
         "experimental.session.compacting" | "compaction" => Kind::Compacting,
+        "session.created" => Kind::SessionStart,
         _ => return None,
     };
     let part = |key: &str| payload.get(key).and_then(Value::as_object);

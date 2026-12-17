@@ -305,7 +305,7 @@ deny Shell rm -rf *
 deny Shell sudo *
 deny Edit *.pem
 deny Edit //etc/**
-ask Named(\"@github/*\") (all)
+ask Named(\"mcp__github__*\") (all)
 ask Fetch (all)
 ";
     assert_eq!(files.shown(Kiro), expected);

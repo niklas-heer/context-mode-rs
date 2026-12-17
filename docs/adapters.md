@@ -142,6 +142,7 @@ input's `directory`.
 | `chat.message` | `{"input": {"sessionID", "messageID"}, "output": {"parts": [{"type": "text", "text": "…", "synthetic": false}]}}` | `inject`: append a part `{"type": "text", "text": inject, "synthetic": true}` |
 | `tool.execute.before` | `{"input": {"tool": "bash", "sessionID", "callID"}, "output": {"args": {…}}}` | `deny`: throw an `Error` with `reason`. `rewrite`: replace the fields of `output.args` with those of `input` |
 | `tool.execute.after` | `{"input": {"tool", "sessionID", "callID", "args": {…}}, "output": {"title", "output": "…", "metadata": {…}}}` | `replace`: set `output.output`. `inject`: append to `output.output` after an empty line |
+| `session.created` | `{"type": "session.created"}` | none |
 | `experimental.session.compacting` | `{"input": {"sessionID"}}` | `inject`: push to `output.context` |
 
 ### OpenCode 2
@@ -150,7 +151,7 @@ A hook gets one event object. `session` is `sessionID`.
 
 | `name` | `payload` | Reply effects and what the shim does |
 |---|---|---|
-| `prompt` | `{"sessionID", "messageID", "prompt": {"text": "…"}}` | `inject`: append to `prompt.text` after an empty line |
+| `prompt` | `{"sessionID", "messageID", "prompt": {"text": "…"}}` | `inject`: keep it for the turn and add it as a text part to `system` in the `context` hook |
 | `execute.before` | `{"tool", "sessionID", "id", "input": {…}}` | `deny`: fail the call with `reason`. `rewrite`: set `input` |
 | `execute.after` | `{"tool", "sessionID", "id", "input": {…}, "status": "completed" \| "error", "result": …, "error": {"message"}}` | `replace`: replace the text of `result` and keep its other fields. `inject`: append one text block |
 | `compaction` | `{"sessionID"}` | `inject`: append a text part to `system` |

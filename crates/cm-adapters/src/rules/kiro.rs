@@ -46,14 +46,18 @@ fn tools(capability: &str) -> Vec<RuleTool> {
         "web_fetch" => vec![RuleTool::Fetch],
         "filesystem" => vec![RuleTool::Read, RuleTool::Edit],
         "all" | "builtin" => vec![RuleTool::Shell, RuleTool::Read, RuleTool::Edit, RuleTool::Fetch],
-        "mcp" => vec![RuleTool::Named("@*".to_owned())],
+        "mcp" => vec![RuleTool::Named("mcp__*".to_owned())],
         other => vec![RuleTool::Named(other.to_owned())],
     }
 }
 
 fn rule(origin: &Origin<'_>, effect: RuleEffect, tool: &RuleTool, pattern: &str) -> UserRule {
     match tool {
-        RuleTool::Named(_) => origin.rule(effect, RuleTool::Named(format!("@{pattern}")), None),
+        // `server/tool`, where either part may have wildcards.
+        RuleTool::Named(_) => {
+            let name = format!("mcp__{}", pattern.trim_start_matches('@').replacen('/', "__", 1));
+            origin.rule(effect, RuleTool::Named(name), None)
+        }
         RuleTool::Fetch => {
             let host = pattern
                 .trim_start_matches("https://")
