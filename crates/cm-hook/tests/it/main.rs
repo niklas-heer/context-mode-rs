@@ -108,6 +108,22 @@ fn a_user_rule_denies_or_asks() {
     assert_eq!(world.before(shell("x")), Verdict::Continue);
 }
 
+/// HK-9: one denial says nothing about the other calls of a parallel batch.
+#[test]
+fn every_call_of_a_batch_is_checked() {
+    let denied = gate(GateVerdict::Deny { reason: reason() });
+    let world = World::new(agent(ClaudeCode, ALL), denied);
+    for command in ["one", "two", "two"] {
+        assert_eq!(world.before(shell(command)), Verdict::Deny { reason: reason() });
+    }
+    let log = world.spy.log.lock().unwrap();
+    let seen: Vec<_> = log
+        .iter()
+        .map(|l| (l.starts_with("gate"), l.contains("two")))
+        .collect();
+    assert_eq!(seen, [(true, false), (true, true), (true, true)]);
+}
+
 /// HK-3: the policy's decision reaches the agent with its reason.
 #[test]
 fn the_policy_denies_or_asks() {
