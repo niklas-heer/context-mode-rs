@@ -14,7 +14,7 @@ const READ_LIMIT: Int = 16384
 const REPLACE_TRIGGER: Int = 4096
 
 /// Largest excerpt in a replacement.
-const REPLACE_BUDGET: Int = 256
+const REPLACE_BUDGET: Int = 1024
 
 /// Files that agents show in their own way.
 const RENDERED: List<String> = [

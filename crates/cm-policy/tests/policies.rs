@@ -368,7 +368,7 @@ fn po6_impact_lists_each_changed_decision_with_its_cause() {
     let smaller = world.policy(
         "budget.mr",
         &changed(
-            "const REPLACE_BUDGET: Int = 256",
+            "const REPLACE_BUDGET: Int = 1024",
             "const REPLACE_BUDGET: Int = 128",
         ),
     );

@@ -115,6 +115,7 @@ when this page names a test that does not exist. When you add a test, add it to 
 | HK-4 | `gp03_routing::downloads_to_the_context_are_denied_where_output_cannot_be_replaced`, `gp03_routing::text_about_curl_is_not_a_call_to_curl`, `gp03_routing::a_file_is_found_through_cd_and_absolute_paths`, `gp03_routing::a_user_deny_rule_cannot_be_hidden_behind_shell_syntax` | |
 | HK-5 | `gp03_routing::a_user_deny_rule_cannot_be_hidden_behind_shell_syntax` | |
 | HK-6 | `gp01_install::the_installed_hook_replaces_a_large_result`, `gp03_routing::a_large_result_is_stored_and_replaced_where_the_agent_allows_it`, `gp03_routing::output_that_claude_code_cut_is_stored_whole`, `gp03_routing::output_that_pi_or_opencode_cut_is_stored_whole`, `gp03_routing::large_results_of_other_mcp_servers_are_replaced`, `gp03_routing::a_replacement_keeps_the_shape_of_the_result`, `gp03_routing::some_results_are_never_replaced`, `gp03_routing::a_skill_behind_a_symlink_stays_whole`, `gp03_routing::the_trigger_is_exact_and_safe_for_wide_characters`, `lifecycle::claude_code_session` and ten more | |
+| HK-6b | `the_excerpt_of_a_command_shows_problems_and_the_end` in `cm-hook` | |
 | HK-7 | `gp03_routing::a_replacement_that_was_read_back_is_not_tried_again` | Claude Code only |
 | HK-8 | `gp03_routing::a_subagent_gets_an_alternative_it_can_call`, `gp03_routing::a_denied_subagent_is_told_what_it_can_do`, `gp03_routing::a_main_thread_with_an_agent_type_is_no_subagent` | Claude Code only, because the other agents report no subagent type that a test can rely on |
 | HK-9 | `gp03_routing::every_call_of_a_parallel_batch_is_checked` | |
@@ -381,7 +382,10 @@ These behaviours have no test:
 - **Other systems than Linux.** Process checks read `/proc`, and the sandbox tests expect bubblewrap or Landlock.
 - **Real agents.** Event formats come from public documentation. No test starts an agent program or a model. Three agents were tried
   by hand with a fake model server on localhost: Claude Code 2.1.351, Codex 0.178.0 and Pi 1.10.0. Setup, our tools, stored results and denials worked
-  in all three. The state after a compaction was tried in the first two.
+  in all three. The state after a compaction was tried in the first two. Claude Code also ran with a real model
+  ([benchmarks.md](benchmarks.md#with-a-real-model)).
+- **Claude Code with `--no-session-persistence`.** It keeps long output under another session id than the one it names. So its results over 30 KB
+  are stored without the part that it left out, and the agent gets the result of Claude Code instead of ours.
 - **User rules of other agents than Claude Code.** Their rule formats need a fixture per agent.
 - **Time budgets.** The suite shares its machine with other work, so they belong to a benchmark: `mise run bench -- --check`
   ([benchmarks.md](benchmarks.md)). Nothing runs it automatically.

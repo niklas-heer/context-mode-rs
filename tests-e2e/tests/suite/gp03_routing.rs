@@ -580,8 +580,8 @@ fn every_call_of_a_parallel_batch_is_checked() {
 fn check_replacement(session: &mut Session<'_>, shown: &str, original: &str) {
     let search = session.host.tool_name("ctx_search");
     assert!(
-        shown.len() < 1_500,
-        "{} B for an excerpt of 256 B: {shown}",
+        shown.len() < 2_300,
+        "{} B for an excerpt of 1,024 B: {shown}",
         shown.len()
     );
     assert!(

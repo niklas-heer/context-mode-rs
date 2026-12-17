@@ -12,6 +12,7 @@ use cm_core::files::open_regular;
 use cm_core::policy::{PostContext, PostDecision};
 use cm_core::store::{EventKind, NewEvent, Store, Usage, WriteBatch};
 
+use crate::highlights::{Highlights, highlights};
 use crate::{Hook, redaction, replacement, source};
 
 /// Starting a thread costs about as much as choosing an excerpt from a text of this size.
@@ -180,7 +181,15 @@ impl Hook<'_> {
             .push(source::of_result(&self.ctx.project, call, result));
         let query = source::query(call);
         let format = source::format(&call.kind, &result.text);
-        let choose = || store.excerpt(&result.text, format, &query, budget.min(OUTPUT_CAP));
+        let budget = budget.min(OUTPUT_CAP);
+        let choose = || {
+            if matches!(call.kind, ToolKind::Shell { .. }) {
+                return highlights(&result.text, budget);
+            }
+            let text = store.excerpt(&result.text, format, &query, budget);
+            let about = format!("{} B that fit the call best are below", text.trim_end().len());
+            Highlights { text, about }
+        };
         // Both take a few milliseconds for a large text, and neither needs the other.
         let (committed, excerpt) = if result.text.len() > PARALLEL_MIN {
             std::thread::scope(|scope| {

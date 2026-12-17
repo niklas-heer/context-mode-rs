@@ -276,7 +276,7 @@ fn a_large_result_is_stored_and_replaced() {
         "{text}"
     );
     assert!(text.contains("error: the pelican is missing"), "{text}");
-    let ranked = r#"mcp__cm__ctx_search {"queries":["cargo test error failed warning"],"source":"s1"}"#;
+    let ranked = r#"mcp__cm__ctx_search {"queries":["error failed warning"],"source":"s1"}"#;
     assert!(text.contains(ranked), "{text}");
     assert!(
         text.contains(r#"mcp__cm__ctx_search {"queries":[""],"source":"s1"}"#),
@@ -293,6 +293,47 @@ fn a_large_result_is_stored_and_replaced() {
         (usage[0].produced, usage[0].returned),
         (log().len() as u64, text.len() as u64)
     );
+}
+
+/// HK-6b: what a person would look for is there, whatever the command is called.
+#[test]
+fn the_excerpt_of_a_command_shows_problems_and_the_end() {
+    let shown = |log: String| {
+        let world = World::new(agent(ClaudeCode, ALL), replacing());
+        replaced(world.after(shell("cat deploy.sh; ./deploy.sh"), &log))
+    };
+    let deploy = |i: u32| format!("deploy cart eu-{i}: release rel-{i:08x} took {i} ms ok\n");
+    let many: String = (0..300).map(deploy).collect();
+
+    let one = format!("{many}warning: the certificate expires in 9 days\n{many}done: 600 deployments\n");
+    let text = shown(one);
+    assert!(
+        text.contains("\n…\nwarning: the certificate expires in 9 days\n…\n"),
+        "{text}"
+    );
+    assert!(text.ends_with("done: 600 deployments"), "{text}");
+    assert!(text.contains("1 of 1 lines with words such as error"), "{text}");
+
+    // A warning that repeats does not hide an error.
+    let retry = |i: u32| {
+        format!(
+            "10:{i:03} WARN retry {i}, connection error, recovered\n{}",
+            deploy(i)
+        )
+    };
+    let noisy: String = (0..300).map(retry).collect();
+    let text = shown(format!("{noisy}test sync::resume FAILED\n{noisy}"));
+    assert!(text.contains("test sync::resume FAILED"), "{text}");
+    assert!(text.contains("of 601 lines"), "{text}");
+    assert!(text.len() < 700, "{} B", text.len());
+
+    let text = shown(many);
+    assert!(text.contains("No line has words such as error"), "{text}");
+    assert!(text.ends_with("took 299 ms ok"), "{text}");
+
+    // One line without an end, and characters of several bytes.
+    let text = shown("é".repeat(5_000));
+    assert!(text.ends_with("éé") && text.len() < 700, "{text}");
 }
 
 /// HK-6: 4,096 B is not yet large.
@@ -385,7 +426,7 @@ fn a_subagent_gets_a_way_back_that_it_has() {
     assert!(replaced(after(Route::Tools, shell("x"))).contains("mcp__cm__ctx_search"));
     let text = replaced(after(Route::Shell, shell("make all")));
     assert!(
-        text.contains("context-mode-rs search --source s2 'make all error failed warning'"),
+        text.contains("context-mode-rs search --source s2 'error failed warning'"),
         "{text}"
     );
     assert!(

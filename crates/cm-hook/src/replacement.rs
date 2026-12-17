@@ -7,20 +7,22 @@ use cm_core::store::StoredSource;
 use cm_core::text::{prefix, shell_quote};
 use serde_json::json;
 
+use crate::highlights::Highlights;
+
 pub(crate) fn text(
     agent: &AgentProfile,
     route: Route,
     call: &ToolCall,
     stored: &StoredSource,
     query: &str,
-    excerpt: &str,
+    excerpt: &Highlights,
 ) -> String {
-    let excerpt = excerpt.trim_end();
+    let (excerpt, about) = (excerpt.text.trim_end(), &excerpt.about);
     let (id, bytes, shown) = (stored.id, stored.bytes, excerpt.len());
     let about_excerpt = if shown == 0 {
         String::new()
     } else {
-        format!(", and {shown} B that fit the call best are below")
+        format!(", and {about}")
     };
     let query = prefix(query, 60).trim_end();
     let ways = match route {

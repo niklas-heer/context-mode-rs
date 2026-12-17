@@ -1,5 +1,6 @@
 //! One hook event from stdin to reply: decode, gate, redact, policy, store, encode.
 
+mod highlights;
 mod post;
 mod pre;
 mod redaction;

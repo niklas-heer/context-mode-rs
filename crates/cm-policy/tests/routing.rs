@@ -394,7 +394,7 @@ fn hk6_only_large_plain_results_are_replaced() {
     let world = world();
     let large = "line\n".repeat(2_000);
     let small = "x".repeat(4_096);
-    let replaced = |decision: &PostDecision| matches!(decision, PostDecision::Replace { budget: 256, .. });
+    let replaced = |decision: &PostDecision| matches!(decision, PostDecision::Replace { budget: 1_024, .. });
     let grep = || ToolKind::Search {
         pattern: "x".to_owned(),
         path: None,

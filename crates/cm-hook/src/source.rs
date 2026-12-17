@@ -90,9 +90,12 @@ fn looks_like_json(text: &str) -> bool {
 /// Words that the interesting part of the result probably contains.
 pub(crate) fn query(call: &ToolCall) -> String {
     let words = match &call.kind {
-        ToolKind::Shell { command, description } => {
-            let about = description.as_deref().unwrap_or_default();
-            format!("{about} {} error failed warning", first_line(command))
+        // The words of the command are not those of its output.
+        ToolKind::Shell { description, .. } => {
+            format!(
+                "error failed warning {}",
+                description.as_deref().unwrap_or_default()
+            )
         }
         ToolKind::Read { path, .. } => path.rsplit('/').next().unwrap_or_default().to_owned(),
         ToolKind::Search { pattern, .. } => pattern.clone(),

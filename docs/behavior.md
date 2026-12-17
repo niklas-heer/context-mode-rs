@@ -23,7 +23,7 @@ rest. It works through two channels:
 |---|---|---|
 | `OUTPUT_CAP` | 16,384 B | Largest tool reply, and the size above which an unbounded file read is denied |
 | `REPLACE_TRIGGER` | 4,096 B | A tool result larger than this may be replaced |
-| `REPLACE_BUDGET` | 256 B | Default excerpt in a replacement. Small, because agents often fetch the rest anyway and then pay for both. The policy may change it |
+| `REPLACE_BUDGET` | 1,024 B | Default excerpt in a replacement. The policy may change it |
 | `TRIGRAM_MAX` | 8 MiB | Larger texts get no trigram index |
 | `STATE_BUDGET` | 2,048 B | Compaction state block and `ctx_resume` |
 | `POINTER_MIN` | 640 B | A journal row larger than this is shown as a pointer |
@@ -169,6 +169,7 @@ Canonical events: session start, user prompt, before tool, after tool, before co
 - **HK-4** The shell is parsed, not matched with patterns. Wrappers are opened: `sudo`, `env`, `FOO=1 cmd`, `rtk proxy`, `time`, `nice`, `nohup`, `timeout`, `xargs`, `command`, `exec`, `bash -c`, `sh -c`, `eval`, `$( )`, backticks, process substitution, `case`, loops, functions. A heredoc body, a quoted string or a grep pattern that contains `curl` is not a call to curl. A body written to a file, or piped into `head -c N`, `wc`, `grep -c` or a scalar `jq`, does not reach stdout. `head` and `tail` with more than 1,000 lines or 16 KiB count as printing the whole file.
 - **HK-5** When the command cannot be parsed, a user deny rule that could match wins; otherwise allow.
 - **HK-6** After tool: a result over `REPLACE_TRIGGER` is stored in full. On agents that can replace output, the agent gets an excerpt, the stored size, and the exact `ctx_search` calls (ranked and ordered). Bounded reads, instruction and skill files, errors, non-text results and results that a subagent could not get back stay whole. When the agent sends only the start of an output and names a file with all of it, as Claude Code, Pi and OpenCode do, the whole text is stored. The file counts only when it is where the agent keeps such files, has the size that the agent names (of the bytes or of the decoded text), and holds the text that the agent sent. Otherwise the result stays as it is, so that the agent's own note about the file stays too.
+- **HK-6b** The excerpt of a command's output holds its last two lines and lines about a problem (with words such as error, warning or failed). Of those, one of each kind comes first and the rare kinds before the common ones. The text around it says how many such lines there are, or that there are none. For other results the excerpt is the part that fits the call best.
 - **HK-7** Lost bet: when the agent pages back most of a replaced output, the same command or file is not replaced again in that session.
 - **HK-8** Subagents (the event has a subagent id) get the same budget. The named alternative is always one that the subagent can call: ctx tools, else a wrapper command for its shell, else a ranged read, else the output stays whole. A main thread started with an agent type is not a subagent.
 - **HK-9** Denials are decided per call, so every call in a parallel batch is checked.

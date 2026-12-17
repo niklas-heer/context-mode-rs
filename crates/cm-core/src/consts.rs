@@ -10,7 +10,7 @@ pub const OUTPUT_CAP: usize = 16_384;
 /// A host tool result larger than this may be replaced by an excerpt.
 pub const REPLACE_TRIGGER: usize = 4_096;
 /// Default excerpt in a replacement. The policy may lower or raise it, up to [`OUTPUT_CAP`].
-pub const REPLACE_BUDGET: usize = 256;
+pub const REPLACE_BUDGET: usize = 1_024;
 /// Budget of the compaction state block and of `ctx_resume`.
 pub const STATE_BUDGET: usize = 2_048;
 /// Budget of earlier rows added to a prompt after a compaction.
