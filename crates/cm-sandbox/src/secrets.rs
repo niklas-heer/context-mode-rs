@@ -105,4 +105,9 @@ impl Secrets {
             .map(PathBuf::as_path)
             .filter(move |s| s.starts_with(root))
     }
+
+    /// True when `path`, found below the visible `root`, must not be read.
+    pub fn hides(&self, root: &Path, path: &Path) -> bool {
+        self.below(root).any(|s| path.starts_with(s))
+    }
 }

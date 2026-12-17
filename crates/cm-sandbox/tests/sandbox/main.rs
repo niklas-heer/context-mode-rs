@@ -10,5 +10,6 @@ mod isolation;
 mod languages;
 mod lifecycle;
 mod measure;
+mod script;
 mod world;
 mod write;

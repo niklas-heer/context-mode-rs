@@ -232,6 +232,7 @@ dependencies = [
  "cm-core",
  "landlock",
  "libc",
+ "morrow-lang",
  "rustix",
  "seccompiler",
  "serde",

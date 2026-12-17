@@ -12,6 +12,7 @@ mod invocation;
 mod linux;
 #[cfg(not(target_os = "linux"))]
 mod other;
+mod script;
 mod secrets;
 mod toolbox;
 
@@ -96,6 +97,9 @@ impl Runner for Sandbox {
                 format!("the working directory {cwd} was deleted. Start the agent in an existing directory"),
             ));
         }
+        if request.language == Language::Morrow {
+            return script::run(ctx, &self.env.home, exec, cancel);
+        }
         os::run(self, ctx, exec, cancel)
     }
 
@@ -104,6 +108,9 @@ impl Runner for Sandbox {
     }
 
     fn runtime(&self, language: Language) -> Option<PathBuf> {
+        if language == Language::Morrow {
+            return Some(self.binary.clone());
+        }
         toolbox::Toolbox::new(&self.env, &self.config.sandbox.read_only_paths, &[])
             .ok()?
             .find(language)
