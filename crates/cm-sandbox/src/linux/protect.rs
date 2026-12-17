@@ -1,5 +1,6 @@
 //! Write access to the worktree, without the files that programs outside the sandbox obey (SB-2, SB-2b).
 
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, TryLockError};
 use std::io::{self, Write as _};
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
@@ -10,7 +11,8 @@ use cm_core::error::Code;
 use cm_core::{Error, Result, text::sha256_hex};
 use serde::{Deserialize, Serialize};
 
-/// Agent and editor configuration, in the worktree root and in every directory down to the working directory.
+/// Agent and editor configuration. Where one exists, the run cannot change it. In the worktree root and in every
+/// directory down to the working directory, the run cannot create one either.
 const CONFIG_DIRS: &[&str] = &[
     ".claude",
     ".codex",
@@ -86,8 +88,13 @@ const EXECUTABLE: &[&str] = &[
 /// Directories whose whole content is of that kind.
 const EXECUTABLE_DIRS: &[&str] = &[".cargo", ".githooks", ".github", ".husky", ".mise", ".git"];
 
-/// Most files looked at after a run.
-const SCAN_MAX: usize = 300_000;
+/// Packages ship editor settings that nothing reads there, and a run must be able to install packages.
+const PACKAGES: &str = "node_modules";
+
+/// Most files looked at before and after a run.
+const SCAN_MAX: usize = 1_000_000;
+/// Each nested configuration costs a mount.
+const NESTED_MAX: usize = 500;
 /// File times come from a clock that ticks every few milliseconds.
 const CLOCK_SLACK: Duration = Duration::from_millis(20);
 
@@ -192,12 +199,14 @@ pub fn recover(dir: &Path, held: Option<&WriteLock>) -> bool {
 }
 
 /// Find the protected paths and create a stand-in for each one that is missing, so that the run cannot create it.
+/// `None` when `give_up` says so.
 pub fn prepare(
     worktree: &Path,
     cwd: &Path,
     scratch: &Path,
     lock: &WriteLock,
-) -> Result<(Protection, Placeholders)> {
+    give_up: impl Fn() -> bool,
+) -> Result<Option<(Protection, Placeholders)>> {
     let mut protection = Protection::default();
     let mut journal = Journal {
         lock: lock.path.clone(),
@@ -236,6 +245,9 @@ pub fn prepare(
         }
         protection.read_only.push(path);
     }
+    if !protect_nested(worktree, &mut protection.read_only, give_up)? {
+        return Ok(None);
+    }
     // First the journal, then the files, so that a crash in between leaves nothing unknown.
     fs::write(scratch.join(JOURNAL), serde_json::to_vec(&journal)?)?;
     let placeholders = Placeholders(journal);
@@ -246,7 +258,89 @@ pub fn prepare(
     for dir in &placeholders.0.dirs {
         fs::create_dir(dir)?;
     }
-    Ok((protection, placeholders))
+    Ok(Some((protection, placeholders)))
+}
+
+/// Add the configuration in all other directories of the worktree, and nested repositories. Refuse when a protected
+/// file has a second name that the run could write to. False when `give_up` said so.
+fn protect_nested(worktree: &Path, read_only: &mut Vec<PathBuf>, give_up: impl Fn() -> bool) -> Result<bool> {
+    let known: HashSet<PathBuf> = read_only.iter().cloned().collect();
+    let mut linked = Linked::default();
+    let mut stack = vec![(worktree.to_path_buf(), false, false)];
+    let (mut seen, mut nested) = (0_usize, 0_usize);
+    while let Some((dir, protected, package)) = stack.pop() {
+        if give_up() {
+            return Ok(false);
+        }
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            seen += 1;
+            let path = entry.path();
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            let mut protected = protected || known.contains(&path);
+            if !protected && !package && dir != worktree && is_config(&name) {
+                kind(&path)?;
+                read_only.push(path.clone());
+                protected = true;
+                nested += 1;
+            }
+            if seen > SCAN_MAX || nested > NESTED_MAX {
+                return Err(Error::new(
+                    Code::Denied,
+                    format!(
+                        "{} has too many files to protect its configuration. Run without write",
+                        worktree.display()
+                    ),
+                ));
+            }
+            let Ok(meta) = entry.metadata() else { continue };
+            if meta.is_dir() {
+                stack.push((path, protected, package || name == PACKAGES));
+            } else if meta.is_file() && meta.nlink() > 1 {
+                linked.add((meta.dev(), meta.ino()), path, protected)?;
+            }
+        }
+    }
+    Ok(true)
+}
+
+fn is_config(name: &str) -> bool {
+    name == ".git" || CONFIG_DIRS.contains(&name) || CONFIG_FILES.iter().any(|(n, _)| *n == name)
+}
+
+/// Files with more than one name. A read-only mount protects a name and not the file behind it.
+#[derive(Default)]
+struct Linked {
+    protected: HashMap<(u64, u64), PathBuf>,
+    writable: HashMap<(u64, u64), PathBuf>,
+}
+
+impl Linked {
+    fn add(&mut self, file: (u64, u64), path: PathBuf, protected: bool) -> Result<()> {
+        let (own, other) = if protected {
+            (&mut self.protected, &self.writable)
+        } else {
+            (&mut self.writable, &self.protected)
+        };
+        if let Some(second) = other.get(&file) {
+            let (kept, open) = if protected {
+                (&path, second)
+            } else {
+                (second, &path)
+            };
+            return Err(Error::new(
+                Code::Denied,
+                format!(
+                    "{} cannot be protected, because {} is a hard link to the same file. Run without write, or \
+                     replace the link with a copy",
+                    kept.display(),
+                    open.display()
+                ),
+            ));
+        }
+        own.entry(file).or_insert(path);
+        Ok(())
+    }
 }
 
 /// `None` when the path does not exist. A symlink stops the run, because a mount would protect its target and not
@@ -292,13 +386,14 @@ pub fn changed_executables(worktree: &Path, start: SystemTime, until: Instant) -
             let is_repository = dir == worktree && name == ".git";
             if meta.is_dir() {
                 if !is_repository {
-                    stack.push((path, marked || EXECUTABLE_DIRS.contains(&&*name)));
+                    let marks = EXECUTABLE_DIRS.contains(&&*name) || CONFIG_DIRS.contains(&&*name);
+                    stack.push((path, marked || marks));
                 }
                 continue;
             }
             let listed = marked
                 || EXECUTABLE.contains(&&*name)
-                || name == ".git"
+                || is_config(&name)
                 || (meta.is_file() && meta.mode() & 0o111 != 0);
             let changed = u64::try_from(meta.ctime()).is_ok_and(|secs| {
                 let nanos = u32::try_from(meta.ctime_nsec()).unwrap_or_default();

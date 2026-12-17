@@ -8,7 +8,7 @@ use cm_core::RequestCtx;
 use cm_core::exec::{ExecRequest, ExitKind, Grant, Language, SandboxStatus, Tier};
 use cm_core::text::shell_quote;
 
-use super::{Case, LANDLOCK_SCOPES};
+use super::{Case, LANDLOCK_UNIX};
 use crate::{Sandbox, environment};
 
 const LIMIT: Duration = Duration::from_secs(10);
@@ -131,6 +131,12 @@ fn details(case: &Case<'_>, abi: u8) -> BTreeMap<String, String> {
         );
         set("network", "own namespace, off");
         set("stop", "pid namespace ends with the run");
+        if abi < LANDLOCK_UNIX {
+            set(
+                "unix sockets",
+                "refused, because this kernel cannot tell those of the run from those of the host",
+            );
+        }
     } else {
         set(
             "files",
@@ -146,9 +152,6 @@ fn details(case: &Case<'_>, abi: u8) -> BTreeMap<String, String> {
                 "process tree, best effort. A process that starts its own session can survive"
             },
         );
-        if abi < LANDLOCK_SCOPES {
-            set("signals", "a run can send signals to other processes of the user");
-        }
     }
     out
 }

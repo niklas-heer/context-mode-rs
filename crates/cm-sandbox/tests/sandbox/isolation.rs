@@ -120,10 +120,11 @@ def attempt(name, family, kind, address):
         print('open', name)
     except (OSError, AssertionError) as e:
         print('closed', name, e)
-port, udp, path, abstract = os.environ['TARGETS'].split(',')
+port, udp, path, inside, abstract = os.environ['TARGETS'].split(',')
 attempt('tcp', socket.AF_INET, socket.SOCK_STREAM, ('127.0.0.1', int(port)))
 attempt('udp', socket.AF_INET, socket.SOCK_DGRAM, ('127.0.0.1', int(udp)))
 attempt('unix', socket.AF_UNIX, socket.SOCK_STREAM, path)
+attempt('inside', socket.AF_UNIX, socket.SOCK_STREAM, inside)
 attempt('abstract', socket.AF_UNIX, socket.SOCK_STREAM, '\0' + abstract)
 ";
 
@@ -139,6 +140,9 @@ fn sb_5_sb_8_network_and_sockets_of_the_host_are_out_of_reach() {
     // Like the Docker socket: a path outside the project that the user may open.
     let path = w.home.join("docker.sock");
     let unix = UnixListener::bind(&path).unwrap();
+    // Like the socket of a development server: in the project, so the run can see it.
+    let inside = w.project.join("server.sock");
+    let server = UnixListener::bind(&inside).unwrap();
     let name = format!("cm-sandbox-test-{}", std::process::id());
     let hidden = UnixListener::bind_addr(&SocketAddr::from_abstract_name(&name).unwrap()).unwrap();
     let (tcp_port, udp_port) = (tcp.local_addr().unwrap().port(), udp.local_addr().unwrap().port());
@@ -147,7 +151,7 @@ fn sb_5_sb_8_network_and_sockets_of_the_host_are_out_of_reach() {
             .flatten()
             .for_each(|mut s| drop(s.write_all(b"hi")));
     });
-    for listener in [unix, hidden] {
+    for listener in [unix, server, hidden] {
         std::thread::spawn(move || {
             listener.incoming().flatten().for_each(|mut s| {
                 let _ = s.write_all(b"hi");
@@ -155,7 +159,11 @@ fn sb_5_sb_8_network_and_sockets_of_the_host_are_out_of_reach() {
             });
         });
     }
-    let targets = format!("{tcp_port},{udp_port},{},{name}", path.display());
+    let targets = format!(
+        "{tcp_port},{udp_port},{},{},{name}",
+        path.display(),
+        inside.display()
+    );
     w.env.vars.insert("TARGETS".to_owned(), targets);
     w.config.sandbox.pass_env = vec!["TARGETS".to_owned()];
 
@@ -166,7 +174,7 @@ fn sb_5_sb_8_network_and_sockets_of_the_host_are_out_of_reach() {
         let off = w.run(tier, request(Language::Python, CONNECT));
         assert_eq!(
             off.stdout.matches("closed").count(),
-            3 + usize::from(!off.stdout.contains("open udp"))
+            4 + usize::from(!off.stdout.contains("open udp"))
         );
         // In its own namespace a datagram can be sent, but nobody gets it.
         assert!(udp.recv(&mut [0; 4]).is_err(), "{tier:?}: a datagram arrived");
@@ -182,10 +190,11 @@ fn sb_5_sb_8_network_and_sockets_of_the_host_are_out_of_reach() {
         assert!(on.stdout.contains("open tcp"), "{tier:?}: {on:?}");
         assert!(udp.recv(&mut [0; 4]).is_ok(), "{tier:?}");
         assert!(on.stdout.contains("closed unix"), "{tier:?}: {on:?}");
+        assert!(on.stdout.contains("closed inside"), "{tier:?}: {on:?}");
         assert!(on.stdout.contains("closed abstract"), "{tier:?}: {on:?}");
         // Older kernels have no Landlock right for such sockets, so seccomp refuses them on that tier.
         let refused = on.stdout.matches("Address family not supported").count();
-        assert_eq!(refused, if tier == Tier::Landlock { 2 } else { 0 }, "{on:?}");
+        assert_eq!(refused, if tier == Tier::Landlock { 3 } else { 0 }, "{on:?}");
     }
 }
 

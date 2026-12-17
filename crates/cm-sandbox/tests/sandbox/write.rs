@@ -216,3 +216,66 @@ fn sb_2b_parallel_writers_take_turns() {
     assert_eq!(snapshot(&w.project).len(), before + 4);
     assert!(!w.project.join(".mcp.json").exists() && !w.project.join(".codex").exists());
 }
+
+#[test]
+fn sb_2_configuration_anywhere_in_the_worktree_is_protected() {
+    let w = World::new();
+    if !w.offers(Tier::Bwrap) {
+        return;
+    }
+    for dir in [
+        "deep/er/.codex",
+        "vendor/lib/.git/hooks",
+        "node_modules/x/.vscode",
+    ] {
+        fs::create_dir_all(w.project.join(dir)).unwrap();
+        fs::write(w.project.join(dir).join("file"), "old").unwrap();
+    }
+    fs::write(w.project.join("deep/.mcp.json"), "{}").unwrap();
+    let out = w.write_shell(
+        "for f in deep/er/.codex/file deep/er/.codex/new vendor/lib/.git/hooks/file deep/.mcp.json \
+         node_modules/x/.vscode/file; do (echo x >$f) 2>/dev/null && echo $f; done
+         mkdir -p new/.claude; echo x >new/.claude/settings.json",
+    );
+    // Nothing reads the settings inside an installed package, and a run may install packages.
+    assert_eq!(out.stdout, "node_modules/x/.vscode/file\n", "{out:?}");
+    assert!(out.notes[0].contains("new/.claude/settings.json"), "{out:?}");
+}
+
+#[test]
+fn sb_2b_a_hard_link_to_a_protected_file_stops_the_run() {
+    for (kept, open) in [
+        (".git/config", "copy"),
+        (".git/hooks/pre-commit", "copy"),
+        ("a/.claude/settings.json", "b"),
+    ] {
+        let w = World::new();
+        if !w.offers(Tier::Bwrap) {
+            return;
+        }
+        let (kept, open) = (w.project.join(kept), w.project.join(open));
+        fs::create_dir_all(kept.parent().unwrap()).unwrap();
+        if !kept.exists() {
+            fs::write(&kept, "").unwrap();
+        }
+        // A second name outside the worktree is harmless, because the run cannot reach it.
+        fs::hard_link(&kept, w.home.join("outside")).unwrap();
+        assert_eq!(w.write_shell("true").exit, ExitKind::Code(0));
+
+        fs::hard_link(&kept, &open).unwrap();
+        let exec = ApprovedExec::from_gate(
+            writing("echo evil >>copy"),
+            Grant {
+                network: false,
+                write: true,
+            },
+        );
+        let e = w
+            .sandbox(Tier::Bwrap)
+            .run(&w.ctx(), &exec, &CancelToken::new())
+            .unwrap_err();
+        assert_eq!(e.code, Code::Denied);
+        assert!(e.message().contains("hard link"), "{e}");
+        assert!(!w.project.join(".mcp.json").exists());
+    }
+}

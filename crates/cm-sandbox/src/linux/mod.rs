@@ -273,7 +273,10 @@ impl<'a> Case<'a> {
                 return Ok(None);
             };
             scratch::sweep(&self.base, Some(&held));
-            let (protection, made) = protect::prepare(tree, &project.cwd, scratch.path(), &held)?;
+            let Some((protection, made)) = protect::prepare(tree, &project.cwd, scratch.path(), &held, stop)?
+            else {
+                return Ok(None);
+            };
             (lock, placeholders) = (Some(held), Some(made));
             plan.add(tree, Mount::Writable(tree.clone()));
             for path in protection.pinned {
@@ -332,8 +335,8 @@ impl<'a> Case<'a> {
         });
         setup.seccomp = Some(Seccomp {
             internet: true,
-            // With the host's network come its abstract sockets, such as the one of the X server.
-            unix: !self.grant.network || abi >= LANDLOCK_SCOPES,
+            // A network namespace does not hide the sockets that host programs have in visible directories.
+            unix: abi >= LANDLOCK_UNIX,
             no_namespaces: false,
         });
         Ok(Some(Prepared {
@@ -549,8 +552,8 @@ impl<'a> Case<'a> {
     }
 }
 
-/// First Landlock ABI that separates abstract sockets and signals.
-const LANDLOCK_SCOPES: u8 = 6;
+/// First Landlock ABI that tells the Unix sockets of a run from those of host programs.
+const LANDLOCK_UNIX: u8 = 9;
 
 /// Kernel information that runtimes read. The directories of other processes stay closed.
 const READABLE: &[&str] = &[

@@ -23,8 +23,8 @@ const TOOL_DIRS: &[&str] = &[
     "/run/wrappers/bin",
 ];
 
-/// Older kernels let a confined process truncate any file of the user.
-pub const LANDLOCK_MIN: u8 = 3;
+/// Older kernels let a confined process send signals to every process of the user.
+pub const LANDLOCK_MIN: u8 = 6;
 
 static NEXT_SCOPE: AtomicU32 = AtomicU32::new(0);
 
@@ -234,7 +234,7 @@ fn find_landlock() -> Result<u8, String> {
         0 => Err(
             "the kernel has no Landlock. Use Linux 6.2 or newer with landlock in the `lsm` list".to_owned(),
         ),
-        abi if abi < LANDLOCK_MIN => Err(format!("Landlock ABI {abi} is too old. Use Linux 6.2 or newer")),
+        abi if abi < LANDLOCK_MIN => Err(format!("Landlock ABI {abi} is too old. Use Linux 6.12 or newer")),
         abi => Ok(abi),
     }
 }
