@@ -427,5 +427,6 @@ pub fn outcome(text: &str) -> ToolOutcome {
         is_error: false,
         exit_code: Some(0),
         raw: json!({"stdout": text}),
+        cut: None,
     }
 }

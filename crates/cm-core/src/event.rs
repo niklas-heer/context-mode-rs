@@ -1,5 +1,7 @@
 //! Canonical hook events and replies. Adapters translate between these and each agent's own format.
 
+use std::path::PathBuf;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -108,6 +110,16 @@ pub struct ToolOutcome {
     pub exit_code: Option<i32>,
     /// The native result, so the adapter can keep its other fields in a replacement.
     pub raw: Value,
+    /// Set when the agent shortened the text before its hook ran.
+    pub cut: Option<Cut>,
+}
+
+/// Where an agent keeps the whole output of a command whose text it shortened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cut {
+    pub file: PathBuf,
+    /// Bytes at the start of the text that the file replaces.
+    pub shown: usize,
 }
 
 /// What the pipeline wants. The adapter lowers it to what the agent supports.

@@ -1,8 +1,10 @@
 //! After a tool ran: journal rows, and large results into the store (HK-2, HK-6, HK-7, HK-10).
 
+use std::io::Read as _;
+
 use cm_core::Result;
 use cm_core::agent::ReplaceScope;
-use cm_core::consts::{OUTPUT_CAP, REPLACE_TRIGGER};
+use cm_core::consts::{HOOK_INPUT_MAX, OUTPUT_CAP, REPLACE_TRIGGER};
 use cm_core::event::{HookEffects, HookEvent, Payload, Route, ToolCall, ToolKind, ToolOutcome, Verdict};
 use cm_core::policy::{PostContext, PostDecision};
 use cm_core::store::{Store, Usage, WriteBatch};
@@ -18,6 +20,8 @@ impl Hook<'_> {
             return Ok(HookEffects::default());
         }
         let policy = &*self.services.policy;
+        let whole = whole(result);
+        let result = whole.as_ref().unwrap_or(result);
         let clean = HookEvent {
             payload: Payload::PostTool {
                 call: redaction::call(policy, call),
@@ -108,7 +112,7 @@ impl Hook<'_> {
             Route::Read => matches!(call.kind, ToolKind::Read { .. }),
             Route::None => false,
         };
-        in_scope && !bounded && reachable && result.text_only && !result.is_error
+        in_scope && !bounded && reachable && result.text_only && !result.is_error && result.cut.is_none()
     }
 
     fn reads_instructions(&self, call: &ToolCall) -> bool {
@@ -186,6 +190,26 @@ impl Hook<'_> {
             inject: None,
         })
     }
+}
+
+/// The outcome with the text that the agent left out. `None` when nothing is missing or the file cannot be read. The
+/// result then stays as it is, because nobody could get the rest back from us.
+fn whole(result: &ToolOutcome) -> Option<ToolOutcome> {
+    let cut = result.cut.as_ref()?;
+    let about = cut.file.metadata().ok()?;
+    if !about.is_file() || about.len() > HOOK_INPUT_MAX as u64 {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    let file = std::fs::File::open(&cut.file).ok()?;
+    file.take(HOOK_INPUT_MAX as u64).read_to_end(&mut bytes).ok()?;
+    let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    text.push_str(result.text.get(cut.shown..)?);
+    Some(ToolOutcome {
+        text,
+        cut: None,
+        ..result.clone()
+    })
 }
 
 fn usage(call: &ToolCall, result: &ToolOutcome, returned: usize) -> Usage {

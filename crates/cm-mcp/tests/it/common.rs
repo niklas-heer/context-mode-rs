@@ -76,6 +76,7 @@ impl Adapter for FakeAdapter {
                     is_error: false,
                     exit_code: None,
                     raw: Value::Null,
+                    cut: None,
                 },
             },
             Some("broken") => return Err(Error::invalid("cannot decode")),

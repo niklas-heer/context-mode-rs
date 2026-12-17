@@ -4,7 +4,7 @@
 //! other field of the result stays.
 
 use cm_core::AgentId;
-use cm_core::event::{ToolKind, ToolOutcome};
+use cm_core::event::{Cut, ToolKind, ToolOutcome};
 use serde_json::{Value, json};
 
 use crate::wire::Wire;
@@ -60,6 +60,7 @@ pub(crate) fn outcome(wire: &Wire<'_>, kind: &ToolKind, code: ExitCode) -> ToolO
             is_error: true,
             exit_code: written_exit_code(error),
             raw: json!({ FAILURE: error }),
+            cut: None,
         };
     }
     let raw = wire.result.cloned().unwrap_or_default();
@@ -78,11 +79,25 @@ pub(crate) fn outcome(wire: &Wire<'_>, kind: &ToolKind, code: ExitCode) -> ToolO
         text,
         text_only,
         exit_code,
+        cut: cut(&raw, kind),
         raw,
     }
 }
 
+/// Claude Code gives its hook the first 30,000 characters of a longer output and names the file with all of it. Only its
+/// own shell tool counts, so that an MCP server cannot name a file.
+fn cut(raw: &Value, kind: &ToolKind) -> Option<Cut> {
+    let ToolKind::Shell { .. } = kind else {
+        return None;
+    };
+    Some(Cut {
+        file: raw.get(WHOLE_FILE)?.as_str()?.into(),
+        shown: raw.get("stdout")?.as_str()?.len(),
+    })
+}
+
 const FAILURE: &str = "failure";
+const WHOLE_FILE: &str = "persistedOutputPath";
 
 /// Whether the agent reported this result through its event for failed tools.
 pub(crate) fn from_failure_event(result: &ToolOutcome) -> bool {
@@ -187,6 +202,9 @@ fn put(value: &mut Value, text: &str) {
         if fields.contains_key("stderr") {
             fields.insert("stderr".to_owned(), "".into());
         }
+        // With these, Claude Code shows its own note about a file and only the start of our text.
+        fields.remove(WHOLE_FILE);
+        fields.remove("persistedOutputSize");
         return;
     }
     if let Some(key) = TEXT_KEYS

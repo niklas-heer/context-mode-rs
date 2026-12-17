@@ -160,6 +160,7 @@ pub fn fetch(url: &str) -> ToolKind {
 
 pub fn outcome(text: &str) -> ToolOutcome {
     ToolOutcome {
+        cut: None,
         text: text.to_owned(),
         text_only: true,
         is_error: false,

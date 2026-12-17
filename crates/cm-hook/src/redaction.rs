@@ -48,6 +48,7 @@ pub(crate) fn outcome(gate: &(impl Gate + ?Sized), kind: &ToolKind, result: &Too
         text_only: result.text_only,
         is_error: result.is_error,
         exit_code: result.exit_code,
+        cut: result.cut.clone(),
     }
 }
 
