@@ -11,8 +11,12 @@ description = "MCP server, the nine tools and the bridge for in-process agents"
 cm-core.workspace = true
 cm-session.workspace = true
 cm-fetch.workspace = true
+ignore = "0.4"
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["event", "fs", "process"] }
 
 [dev-dependencies]
 cm-core = { workspace = true, features = ["fakes"] }
