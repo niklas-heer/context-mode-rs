@@ -1,5 +1,11 @@
 # context-mode-rs
 
+> **Stopped on 2026-12-17.** This was an experiment, and it is finished. Runs with real models showed that Claude Code and Codex
+> already shorten long tool output well enough. Neither this tool nor the original saved money on most tasks, and one sentence in
+> `AGENTS.md` about filtering long output did about as well as either. The measurements are in
+> [docs/benchmarks.md](docs/benchmarks.md#with-a-real-model). The sandbox, the shell parser, redaction and policy replay may be
+> useful elsewhere.
+
 Coding agents fill their context window, the text a model can see at once, with long tool output. context-mode-rs stores that output in a
 local SQLite database. The agent gets the part it needs and an exact way to read the rest.
 
