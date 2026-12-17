@@ -366,7 +366,6 @@ version = "0.1.0"
 dependencies = [
  "cm-core",
  "rusqlite",
- "serde",
  "serde_json",
  "tempfile",
 ]
