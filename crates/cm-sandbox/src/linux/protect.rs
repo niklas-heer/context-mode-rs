@@ -265,6 +265,31 @@ pub fn prepare(
 /// Add the configuration in all other directories of the worktree, and nested repositories. Refuse when a protected
 /// file has a second name that the run could write to. False when `give_up` said so.
 fn protect_nested(worktree: &Path, protection: &mut Protection, give_up: impl Fn() -> bool) -> Result<bool> {
+    let mut fixed = protection.read_only.clone();
+    loop {
+        match scan(worktree, protection, &give_up)? {
+            Scanned::Complete => return Ok(true),
+            Scanned::GaveUp => return Ok(false),
+            // Their files counted as writable, so look again.
+            Scanned::GitDirs(dirs) => {
+                for dir in &dirs {
+                    pin_above(worktree, dir, protection);
+                }
+                fixed.extend(dirs);
+                protection.read_only.clone_from(&fixed);
+            }
+        }
+    }
+}
+
+enum Scanned {
+    Complete,
+    GaveUp,
+    /// Git directories in the worktree with a name of their own, which are not protected yet.
+    GitDirs(Vec<PathBuf>),
+}
+
+fn scan(worktree: &Path, protection: &mut Protection, give_up: &impl Fn() -> bool) -> Result<Scanned> {
     let known: HashSet<PathBuf> = protection.read_only.iter().cloned().collect();
     let mut linked = Linked::default();
     let (mut pointers, mut links) = (Vec::new(), Vec::new());
@@ -272,7 +297,7 @@ fn protect_nested(worktree: &Path, protection: &mut Protection, give_up: impl Fn
     let (mut seen, mut nested) = (0_usize, 0_usize);
     while let Some((dir, protected, package)) = stack.pop() {
         if give_up() {
-            return Ok(false);
+            return Ok(Scanned::GaveUp);
         }
         let entries = match entries(&dir) {
             Ok(entries) => entries,
@@ -311,10 +336,37 @@ fn protect_nested(worktree: &Path, protection: &mut Protection, give_up: impl Fn
             }
         }
     }
+    let (mut inside, mut outside) = (Vec::new(), Vec::new());
+    for pointer in &pointers {
+        for (named, real) in git_dirs(pointer) {
+            let is_kept = |dir: &Path| protection.read_only.iter().any(|r| dir.starts_with(r));
+            match real {
+                Some(real) if !named.starts_with(worktree) && !real.starts_with(worktree) => {
+                    outside.push(real);
+                }
+                None if !named.starts_with(worktree) => {}
+                _ if is_kept(&named) && real.as_ref().is_none_or(|r| *r == named) => {}
+                Some(real) if real == named && real != worktree => inside.push(real),
+                // The run could create what is missing, or change a link on the way.
+                _ => {
+                    return Err(Error::new(
+                        Code::Denied,
+                        format!(
+                            "{} leads to a place that cannot be protected. Run without write, or repair the checkout",
+                            pointer.display()
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+    if !inside.is_empty() {
+        return Ok(Scanned::GitDirs(inside));
+    }
     // The mount of the common directory does not cover what is behind its links and hard links.
-    for dir in pointers.iter().flat_map(|p| git_dirs(p)) {
-        if !dir.starts_with(worktree) && !add_git_configuration(&dir, &mut linked, &mut links, &give_up)? {
-            return Ok(false);
+    for dir in outside {
+        if !add_git_configuration(&dir, &mut linked, &mut links, give_up)? {
+            return Ok(Scanned::GaveUp);
         }
     }
     for link in links {
@@ -325,7 +377,16 @@ fn protect_nested(worktree: &Path, protection: &mut Protection, give_up: impl Fn
     protection
         .pinned
         .retain(|dir| !read_only.iter().any(|r| dir.starts_with(r)));
-    Ok(true)
+    Ok(Scanned::Complete)
+}
+
+/// A run could move a directory above `path` away and create another one in its place.
+fn pin_above(worktree: &Path, path: &Path, protection: &mut Protection) {
+    for dir in path.ancestors().skip(1).take_while(|d| *d != worktree) {
+        if !protection.pinned.iter().any(|p| p == dir) {
+            protection.pinned.push(dir.to_path_buf());
+        }
+    }
 }
 
 /// A link in a protected directory, such as a git hook that leads to a script of the project. The run could change what
@@ -366,19 +427,18 @@ fn protect_target(
     if real != named || real == worktree {
         return Err(refused());
     }
-    // A run could move a directory above it away and create another one in its place.
-    for dir in real.ancestors().skip(1).take_while(|d| *d != worktree) {
-        if !protection.pinned.iter().any(|p| p == dir) {
-            protection.pinned.push(dir.to_path_buf());
-        }
-    }
+    pin_above(worktree, &real, protection);
     protection.read_only.push(real);
     Ok(())
 }
 
 /// Where a link leads, without looking at links on the way.
 fn named_target(link: &Path) -> io::Result<PathBuf> {
-    let target = link.parent().unwrap_or(link).join(link.read_link()?);
+    Ok(flat(&link.parent().unwrap_or(link).join(link.read_link()?)))
+}
+
+/// The path without `.` and `..`, without looking at links.
+fn flat(target: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for part in target.components() {
         match part {
@@ -389,7 +449,7 @@ fn named_target(link: &Path) -> io::Result<PathBuf> {
             part => out.push(part),
         }
     }
-    Ok(out)
+    out
 }
 
 fn is_own(dir: &Path) -> bool {
@@ -435,22 +495,21 @@ fn unreadable(path: &Path, e: &io::Error) -> Error {
     )
 }
 
-/// The directories from which git reads the configuration of the checkout with this `.git` file. Git follows the file
-/// without asking where it leads, so this does the same.
-fn git_dirs(pointer: &Path) -> Vec<PathBuf> {
-    let read = |file: &Path| read_text(file).ok();
-    let own = read(pointer)
-        .and_then(|text| {
-            Some(
-                pointer
-                    .parent()?
-                    .join(text.trim().strip_prefix("gitdir:")?.trim()),
-            )
-        })
-        .and_then(|dir| dir.canonicalize().ok());
-    let common = own
-        .as_ref()
-        .and_then(|dir| dir.join(read(&dir.join("commondir"))?.trim()).canonicalize().ok());
+/// The directories from which git reads the configuration of the checkout with this `.git` file: the path that the file
+/// names, and where it leads, if anywhere. Git follows the file without asking where it leads, so this does the same.
+fn git_dirs(pointer: &Path) -> Vec<(PathBuf, Option<PathBuf>)> {
+    let follow = |named: PathBuf| {
+        let real = named.canonicalize().ok();
+        (flat(&named), real)
+    };
+    let own = read_text(pointer).ok().and_then(|text| {
+        let target = text.trim().strip_prefix("gitdir:")?.trim();
+        Some(follow(pointer.parent()?.join(target)))
+    });
+    let common = own.as_ref().and_then(|(_, real)| {
+        let dir = real.as_ref()?;
+        Some(follow(dir.join(read_text(&dir.join("commondir")).ok()?.trim())))
+    });
     own.into_iter().chain(common).collect()
 }
 

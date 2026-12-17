@@ -340,6 +340,50 @@ fn sb_2b_what_a_protected_link_leads_to_is_protected() {
 }
 
 #[test]
+fn sb_2b_a_git_directory_with_another_name_is_read_only() {
+    for place in ["", "nested"] {
+        let w = World::new();
+        if !w.offers(Tier::Bwrap) {
+            return;
+        }
+        let tree = w.home.join("tree");
+        let checkout = tree.join(place);
+        fs::create_dir_all(checkout.join("deep")).unwrap();
+        git(&checkout, &["init", "-q", "--separate-git-dir=deep/metadata"]);
+        let config = checkout.join("deep/metadata/config");
+        let before = fs::read(&config).unwrap();
+
+        let code = "echo x >open; cd deep && mv metadata other; echo x >>metadata/config; echo x >metadata/hooks/pre-commit; cd ..; \
+                    mv deep away; true";
+        let code = format!("cd ./{place}; {code}");
+        assert_eq!(try_writing(&w, &tree, &code).unwrap().exit, ExitKind::Code(0));
+        assert!(checkout.join("open").exists());
+        assert_eq!(fs::read(&config).unwrap(), before);
+        assert!(!checkout.join("deep/metadata/hooks/pre-commit").exists());
+
+        let alias = tree.join("alias");
+        fs::hard_link(&config, &alias).unwrap();
+        let e = try_writing(&w, &tree, "true").unwrap_err();
+        assert!(e.message().contains("hard link"), "{e}");
+        fs::remove_file(alias).unwrap();
+
+        // The run could create a missing directory, and change a link on the way.
+        symlink("deep", checkout.join("way")).unwrap();
+        for target in ["missing", "way/metadata", "."] {
+            fs::write(checkout.join(".git"), format!("gitdir: {target}\n")).unwrap();
+            if target == "." && !place.is_empty() {
+                continue;
+            }
+            let e = try_writing(&w, &tree, "true").unwrap_err();
+            assert!(e.message().contains(".git leads to a place"), "{e}");
+        }
+        // What lies outside cannot be created by the run.
+        fs::write(checkout.join(".git"), "gitdir: /missing/place\n").unwrap();
+        assert_eq!(try_writing(&w, &tree, "true").unwrap().exit, ExitKind::Code(0));
+    }
+}
+
+#[test]
 fn sb_2b_a_hard_link_to_git_configuration_outside_stops_the_run() {
     let w = World::new();
     if !w.offers(Tier::Bwrap) {
