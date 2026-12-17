@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, TryLockError};
 use std::io::{self, Write as _};
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use cm_core::error::Code;
@@ -246,7 +246,7 @@ pub fn prepare(
         }
         protection.read_only.push(path);
     }
-    if !protect_nested(worktree, &mut protection.read_only, give_up)? {
+    if !protect_nested(worktree, &mut protection, give_up)? {
         return Ok(None);
     }
     // First the journal, then the files, so that a crash in between leaves nothing unknown.
@@ -264,10 +264,10 @@ pub fn prepare(
 
 /// Add the configuration in all other directories of the worktree, and nested repositories. Refuse when a protected
 /// file has a second name that the run could write to. False when `give_up` said so.
-fn protect_nested(worktree: &Path, read_only: &mut Vec<PathBuf>, give_up: impl Fn() -> bool) -> Result<bool> {
-    let known: HashSet<PathBuf> = read_only.iter().cloned().collect();
+fn protect_nested(worktree: &Path, protection: &mut Protection, give_up: impl Fn() -> bool) -> Result<bool> {
+    let known: HashSet<PathBuf> = protection.read_only.iter().cloned().collect();
     let mut linked = Linked::default();
-    let mut pointers = Vec::new();
+    let (mut pointers, mut links) = (Vec::new(), Vec::new());
     let mut stack = vec![(worktree.to_path_buf(), false, false)];
     let (mut seen, mut nested) = (0_usize, 0_usize);
     while let Some((dir, protected, package)) = stack.pop() {
@@ -276,9 +276,10 @@ fn protect_nested(worktree: &Path, read_only: &mut Vec<PathBuf>, give_up: impl F
         }
         let entries = match entries(&dir) {
             Ok(entries) => entries,
-            // Nobody can look for configuration in it, so the run cannot change anything in it.
-            Err(e) if e.kind() == io::ErrorKind::PermissionDenied && !protected && dir != worktree => {
-                read_only.push(dir);
+            // The directory of another user, such as that of a database in a container. In one of our own there may be
+            // configuration with a second name that the run could write to.
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied && !protected && !is_own(&dir) => {
+                protection.read_only.push(dir);
                 nested += 1;
                 continue;
             }
@@ -290,7 +291,7 @@ fn protect_nested(worktree: &Path, read_only: &mut Vec<PathBuf>, give_up: impl F
             let mut protected = protected || known.contains(&path);
             if !protected && !package && dir != worktree && is_config(&name) {
                 kind(&path)?;
-                read_only.push(path.clone());
+                protection.read_only.push(path.clone());
                 protected = true;
                 nested += 1;
             }
@@ -300,7 +301,9 @@ fn protect_nested(worktree: &Path, read_only: &mut Vec<PathBuf>, give_up: impl F
             if meta.is_file() && protected && name == ".git" {
                 pointers.push(path.clone());
             }
-            if meta.is_dir() {
+            if meta.is_symlink() && protected {
+                links.push(path);
+            } else if meta.is_dir() {
                 let package = package || name == PACKAGES;
                 stack.push((path, protected, package));
             } else if meta.is_file() && meta.nlink() > 1 {
@@ -308,15 +311,90 @@ fn protect_nested(worktree: &Path, read_only: &mut Vec<PathBuf>, give_up: impl F
             }
         }
     }
-    // Package managers link files to their store, so a name outside is no reason to refuse. It is one when git obeys it.
-    if linked.has_names_outside() {
-        for dir in pointers.iter().flat_map(|p| git_dirs(p)) {
-            if !dir.starts_with(worktree) && !add_git_configuration(&dir, &mut linked, &give_up)? {
-                return Ok(false);
-            }
+    // The mount of the common directory does not cover what is behind its links and hard links.
+    for dir in pointers.iter().flat_map(|p| git_dirs(p)) {
+        if !dir.starts_with(worktree) && !add_git_configuration(&dir, &mut linked, &mut links, &give_up)? {
+            return Ok(false);
         }
     }
+    for link in links {
+        protect_target(worktree, &link, protection, &mut linked)?;
+    }
+    // A writable mount inside a read-only one would open it again.
+    let read_only = &protection.read_only;
+    protection
+        .pinned
+        .retain(|dir| !read_only.iter().any(|r| dir.starts_with(r)));
     Ok(true)
+}
+
+/// A link in a protected directory, such as a git hook that leads to a script of the project. The run could change what
+/// is behind it, so that becomes read-only as well.
+fn protect_target(
+    worktree: &Path,
+    link: &Path,
+    protection: &mut Protection,
+    linked: &mut Linked,
+) -> Result<()> {
+    let refused = || {
+        Error::new(
+            Code::Denied,
+            format!(
+                "{} is a link to a place that cannot be protected. Run without write, or replace the link",
+                link.display()
+            ),
+        )
+    };
+    let named = named_target(link)?;
+    let real = match link.canonicalize() {
+        Ok(real) => real,
+        // The run could create the missing file. Outside the worktree it cannot.
+        Err(_) if named.starts_with(worktree) => return Err(refused()),
+        Err(_) => return Ok(()),
+    };
+    let meta = real.symlink_metadata()?;
+    if meta.is_file() && meta.nlink() > 1 {
+        linked.add(&meta, real.clone(), true)?;
+    }
+    if !real.starts_with(worktree) && !named.starts_with(worktree) {
+        return Ok(());
+    }
+    if protection.read_only.iter().any(|r| real.starts_with(r)) && real == named {
+        return Ok(());
+    }
+    // With more links on the way, the run could change one of them.
+    if real != named || real == worktree {
+        return Err(refused());
+    }
+    // A run could move a directory above it away and create another one in its place.
+    for dir in real.ancestors().skip(1).take_while(|d| *d != worktree) {
+        if !protection.pinned.iter().any(|p| p == dir) {
+            protection.pinned.push(dir.to_path_buf());
+        }
+    }
+    protection.read_only.push(real);
+    Ok(())
+}
+
+/// Where a link leads, without looking at links on the way.
+fn named_target(link: &Path) -> io::Result<PathBuf> {
+    let target = link.parent().unwrap_or(link).join(link.read_link()?);
+    let mut out = PathBuf::new();
+    for part in target.components() {
+        match part {
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::CurDir => {}
+            part => out.push(part),
+        }
+    }
+    Ok(out)
+}
+
+fn is_own(dir: &Path) -> bool {
+    dir.metadata()
+        .map_or(true, |m| m.uid() == rustix::process::getuid().as_raw())
 }
 
 /// What is in `dir`. A file that vanished meanwhile is left out, and any other problem is an error.
@@ -377,7 +455,12 @@ fn git_dirs(pointer: &Path) -> Vec<PathBuf> {
 }
 
 /// Add the configuration and the hooks of a repository outside the worktree. False when `give_up` said so.
-fn add_git_configuration(git: &Path, linked: &mut Linked, give_up: &impl Fn() -> bool) -> Result<bool> {
+fn add_git_configuration(
+    git: &Path,
+    linked: &mut Linked,
+    links: &mut Vec<PathBuf>,
+    give_up: &impl Fn() -> bool,
+) -> Result<bool> {
     let names = GIT_FILES
         .iter()
         .map(|(n, _)| n)
@@ -401,6 +484,8 @@ fn add_git_configuration(git: &Path, linked: &mut Linked, give_up: &impl Fn() ->
         if meta.is_dir() {
             let inside = entries(&path).map_err(|e| unreadable(&path, &e))?;
             stack.extend(inside.into_iter().map(|(path, _)| path));
+        } else if meta.is_symlink() {
+            links.push(path);
         } else if meta.is_file() && meta.nlink() > 1 {
             linked.add(&meta, path, true)?;
         }
@@ -417,21 +502,11 @@ fn is_config(name: &str) -> bool {
 struct Linked {
     protected: HashMap<(u64, u64), PathBuf>,
     writable: HashMap<(u64, u64), PathBuf>,
-    /// For each writable file, the names that were not found yet.
-    missing: HashMap<(u64, u64), u64>,
 }
 
 impl Linked {
-    fn has_names_outside(&self) -> bool {
-        self.missing.values().any(|n| *n > 0)
-    }
-
     fn add(&mut self, meta: &fs::Metadata, path: PathBuf, protected: bool) -> Result<()> {
         let file = (meta.dev(), meta.ino());
-        if !protected {
-            let missing = self.missing.entry(file).or_insert(meta.nlink());
-            *missing = missing.saturating_sub(1);
-        }
         let (own, other) = if protected {
             (&mut self.protected, &self.writable)
         } else {
@@ -491,9 +566,7 @@ pub fn changed_executables(worktree: &Path, start: SystemTime, until: Instant) -
     while let Some((dir, marked)) = stack.pop() {
         let entries = entries(&dir).unwrap_or_else(|_| {
             // A run cannot hide anything in a directory of another user.
-            complete &= dir
-                .metadata()
-                .is_ok_and(|m| m.uid() != rustix::process::getuid().as_raw());
+            complete &= !is_own(&dir);
             Vec::new()
         });
         for (path, meta) in entries {

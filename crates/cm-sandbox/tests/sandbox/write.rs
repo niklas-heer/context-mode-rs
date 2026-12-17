@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::os::unix::fs::symlink;
+use std::path::Path;
 
 use cm_core::error::Code;
 use cm_core::exec::{ApprovedExec, ExecRequest, ExitKind, Grant, Language, Runner as _, Tier};
@@ -242,8 +243,20 @@ fn sb_2_configuration_anywhere_in_the_worktree_is_protected() {
     assert!(out.notes[0].contains("new/.claude/settings.json"), "{out:?}");
 }
 
+fn try_writing(w: &World, cwd: &Path, code: &str) -> cm_core::Result<cm_core::exec::ExecOutcome> {
+    let grant = Grant {
+        network: false,
+        write: true,
+    };
+    w.sandbox(Tier::Bwrap).run(
+        &w.ctx_at(cwd),
+        &ApprovedExec::from_gate(writing(code), grant),
+        &CancelToken::new(),
+    )
+}
+
 #[test]
-fn sb_2b_what_cannot_be_checked_cannot_be_changed() {
+fn sb_2b_a_directory_that_cannot_be_checked_stops_the_run() {
     use std::os::unix::fs::PermissionsExt as _;
     let w = World::new();
     if !w.offers(Tier::Bwrap) {
@@ -252,24 +265,15 @@ fn sb_2b_what_cannot_be_checked_cannot_be_changed() {
     let mode = |path: &str, mode| {
         fs::set_permissions(w.project.join(path), fs::Permissions::from_mode(mode)).unwrap();
     };
-    let dirs = [("closed", 0o000), ("names-only", 0o444), ("hidden", 0o311)];
-    for (dir, bits) in dirs {
-        fs::create_dir_all(w.project.join(dir).join("a/.claude")).unwrap();
-        fs::write(w.project.join(dir).join("a/.claude/settings.json"), "{}").unwrap();
-        mode(dir, bits);
+    fs::create_dir_all(w.project.join("dir/a/.claude")).unwrap();
+    fs::write(w.project.join("dir/a/.claude/settings.json"), "{}").unwrap();
+    for bits in [0o000, 0o444, 0o311] {
+        mode("dir", bits);
+        let e = try_writing(&w, &w.project, "true").unwrap_err();
+        mode("dir", 0o755);
+        assert_eq!(e.code, Code::Denied, "{bits:o}");
+        assert!(e.message().contains("/dir cannot be checked"), "{e}");
     }
-    let out = w.write_shell(
-        "for d in closed names-only hidden; do (chmod 755 $d || echo x >$d/a/.claude/settings.json) 2>/dev/null \
-         && echo $d; done; echo fine >free",
-    );
-    for (dir, _) in dirs {
-        mode(dir, 0o755);
-        let file = w.project.join(dir).join("a/.claude/settings.json");
-        assert_eq!(fs::read_to_string(file).unwrap(), "{}", "{dir}");
-    }
-    assert_eq!((out.stdout.as_str(), out.exit), ("", ExitKind::Code(0)));
-    assert!(w.project.join("free").exists());
-
     // A run that closes a directory behind itself does not go unnoticed.
     let out = w.write_shell("mkdir new; echo x >new/Makefile; chmod 0 new");
     mode("new", 0o755);
@@ -280,6 +284,62 @@ fn sb_2b_what_cannot_be_checked_cannot_be_changed() {
 }
 
 #[test]
+fn sb_2b_what_a_protected_link_leads_to_is_protected() {
+    let w = World::new();
+    if !w.offers(Tier::Bwrap) {
+        return;
+    }
+    let tree = w.home.join("linked");
+    git(&w.project, &["worktree", "add", "-q", tree.to_str().unwrap()]);
+    for root in [&w.project, &tree] {
+        for dir in ["tools/git", "shared/skill/deep", ".claude/skills", ".claude/sub"] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        fs::write(root.join("tools/git/check"), "old").unwrap();
+        fs::write(root.join("shared/skill/deep/SKILL.md"), "old").unwrap();
+        symlink("../../shared/skill", root.join(".claude/skills/skill")).unwrap();
+        symlink(
+            "../../shared/skill/deep/SKILL.md",
+            root.join(".claude/skills/one"),
+        )
+        .unwrap();
+        symlink("../sub", root.join(".claude/skills/own")).unwrap();
+    }
+    let hooks = w.project.join(".git/hooks");
+    symlink("../../tools/git/check", hooks.join("pre-commit")).unwrap();
+    symlink(tree.join("tools/git/check"), hooks.join("pre-push")).unwrap();
+    for root in [&w.project, &tree] {
+        for cwd in [root.clone(), root.join(".claude/sub")] {
+            let code = format!(
+                "cd '{}'; for f in tools/git/check shared/skill/deep/SKILL.md shared/skill/new .claude/sub/new; do \
+                 (echo x >$f) 2>/dev/null && echo $f; done
+                 for d in tools tools/git shared shared/skill; do mv $d moved 2>/dev/null && echo $d; done
+                 echo fine >tools/other",
+                root.display()
+            );
+            let out = try_writing(&w, &cwd, &code).unwrap();
+            assert_eq!(
+                (out.stdout.as_str(), out.exit),
+                ("", ExitKind::Code(0)),
+                "{}: {}",
+                cwd.display(),
+                out.stderr
+            );
+            assert!(root.join("tools/other").exists());
+        }
+    }
+    // Where the mounts would not hold, nothing runs: a missing file, and a link on the way.
+    symlink("tools", w.project.join("way")).unwrap();
+    for target in ["../../tools/missing", "../../way/git/check"] {
+        let link = hooks.join("commit-msg");
+        symlink(target, &link).unwrap();
+        let e = try_writing(&w, &w.project, "true").unwrap_err();
+        assert!(e.message().contains("commit-msg is a link"), "{e}");
+        fs::remove_file(link).unwrap();
+    }
+}
+
+#[test]
 fn sb_2b_a_hard_link_to_git_configuration_outside_stops_the_run() {
     let w = World::new();
     if !w.offers(Tier::Bwrap) {
@@ -287,15 +347,7 @@ fn sb_2b_a_hard_link_to_git_configuration_outside_stops_the_run() {
     }
     let tree = w.home.join("linked");
     git(&w.project, &["worktree", "add", "-q", tree.to_str().unwrap()]);
-    let run = || {
-        let grant = Grant {
-            network: false,
-            write: true,
-        };
-        let exec = ApprovedExec::from_gate(writing("true"), grant);
-        w.sandbox(Tier::Bwrap)
-            .run(&w.ctx_at(&tree), &exec, &CancelToken::new())
-    };
+    let run = || try_writing(&w, &tree, "true");
     // The store of a package manager looks like this.
     fs::write(w.home.join("store"), "x").unwrap();
     fs::hard_link(w.home.join("store"), tree.join("module.js")).unwrap();
