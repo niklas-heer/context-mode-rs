@@ -121,6 +121,9 @@ pub fn open(name: &str, args: &[Arg]) -> Vec<Opened> {
     }
 }
 
+/// The option of `env` that splits its value into more arguments.
+const SPLIT: &[&str] = &["S", "split-string"];
+
 /// The directory in which a wrapper starts its command.
 pub fn start_dir(name: &str, args: &[Arg]) -> Option<Arg> {
     let names: &[&str] = match name {
@@ -131,6 +134,10 @@ pub fn start_dir(name: &str, args: &[Arg]) -> Option<Arg> {
     let rest = args.get(1..)?;
     let (spec, _) = wrapper(name)?;
     let parsed = options::parse(rest, spec);
+    if name == "env" && parsed.has(SPLIT) {
+        // The command that `plain` makes of it has the option too.
+        return None;
+    }
     let dir = parsed.value(names)?;
     let known = rest.iter().all(|a| a.is_literal() || !a.text().ends_with(dir));
     Some(Arg::new(dir, known))
@@ -143,18 +150,17 @@ fn plain(name: &str, rest: &[Arg]) -> Option<Opened> {
         return None;
     }
     if name == "env"
-        && let Some(text) = parsed.value(&["S", "split-string"])
+        && let Some(text) = parsed.value(SPLIT)
     {
-        // The words behind it are further arguments of the command in the text.
-        let rest = parsed.after(&["S", "split-string"], rest);
-        let rest = rest.iter().map(|a| shell_quote(a.text()));
-        return Some(Opened::Script(
-            [text.to_owned()]
-                .into_iter()
-                .chain(rest)
-                .collect::<Vec<_>>()
-                .join(" "),
-        ));
+        // `env` puts the words of the text in place of the option and reads its arguments again.
+        let quoted = |args: &[Arg]| args.iter().map(|a| shell_quote(a.text())).collect::<Vec<_>>();
+        let words = [
+            vec!["env".to_owned()],
+            quoted(parsed.before(SPLIT, rest)),
+            split_string(text),
+            quoted(parsed.after(SPLIT, rest)),
+        ];
+        return Some(Opened::Script(words.concat().join(" ")));
     }
     let mut start = parsed.first_operand? + skip;
     while matches!(name, "env" | "sudo" | "doas") && rest.get(start).is_some_and(|a| is_assignment(a.text()))
@@ -162,6 +168,62 @@ fn plain(name: &str, rest: &[Arg]) -> Option<Opened> {
         start += 1;
     }
     (start < rest.len()).then_some(Opened::Inner(start + 1))
+}
+
+/// The words that `env -S` makes of `text`, each written for a shell. Operators of a shell are ordinary characters there.
+fn split_string(text: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    // The word between double quotes of a shell, where only a variable keeps its meaning.
+    let mut word: Option<String> = None;
+    let mut quote = None;
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        let plain = match (c, quote) {
+            (' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r', None) => {
+                words.extend(word.take());
+                continue;
+            }
+            ('#', None) if word.is_none() => break,
+            ('\'' | '"', None) => {
+                quote = Some(c);
+                word.get_or_insert_default();
+                continue;
+            }
+            (_, Some(open)) if c == open => {
+                quote = None;
+                continue;
+            }
+            ('$', None | Some('"')) => {
+                word.get_or_insert_default().push('$');
+                continue;
+            }
+            ('\\', _) => match (chars.next(), quote) {
+                (Some('_'), None) => {
+                    words.extend(word.take());
+                    continue;
+                }
+                (Some('c'), None) => break,
+                (Some('_'), Some('"')) => ' ',
+                (Some('n'), None | Some('"')) => '\n',
+                (Some('t'), None | Some('"')) => '\t',
+                (Some('r'), None | Some('"')) => '\r',
+                (Some(c), Some('\'')) if !matches!(c, '\\' | '\'') => {
+                    word.get_or_insert_default().push_str("\\\\");
+                    c
+                }
+                (Some(c), _) => c,
+                (None, _) => '\\',
+            },
+            (c, _) => c,
+        };
+        let word = word.get_or_insert_default();
+        if matches!(plain, '"' | '\\' | '$' | '`') {
+            word.push('\\');
+        }
+        word.push(plain);
+    }
+    words.extend(word);
+    words.iter().map(|w| format!("\"{w}\"")).collect()
 }
 
 fn shell(rest: &[Arg]) -> Option<Opened> {

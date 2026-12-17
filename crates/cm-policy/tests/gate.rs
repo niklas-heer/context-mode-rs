@@ -236,12 +236,23 @@ fn hk3_a_link_does_not_lead_around_a_path_rule() {
         "env -C deep/secrets cat key",
         "env --chdir=deep/secrets cat key",
         "env -C deep -S 'cat secrets/key'",
+        // The text may hold options of `env`, and the last directory counts.
+        "env -S '-C deep/secrets cat key'",
+        "env -C way -S '-C deep/secrets cat' key",
+        "env -iS '--chdir=deep -S \"cat secrets/key\"'",
+        // No shell reads it, so this is the second argument.
+        "env -S 'cat ; deep/secrets/key'",
+        "env -S 'cat deep/sec\\\\rets/key deep/secrets\"/\"key'",
         "sudo -D deep/secrets cat key",
     ] {
         assert!(is_denied(&world, shell(command)), "{command}");
     }
     assert_eq!(
         verdict(&world, shell("env -C deep/secrets true; cat key")),
+        GateVerdict::Pass
+    );
+    assert_eq!(
+        verdict(&world, shell("env -S 'echo hi # deep/secrets/key'; cat key")),
         GateVerdict::Pass
     );
 }
@@ -516,6 +527,60 @@ fn hk12_common_secrets_are_redacted() {
         );
         // Redacting twice changes nothing.
         assert_eq!(engine.redact(&redacted.text).text, redacted.text);
+    }
+}
+
+#[test]
+fn hk12_a_long_secret_goes_as_a_whole() {
+    let engine = world().engine();
+    let long = "a1B2c3D4".repeat(20_000);
+    let words = "correct horse 1 ".repeat(1_000);
+    let lines = "correct horse 1\n".repeat(1_000);
+    for text in [
+        format!("PASSWORD=\"{long}\""),
+        format!("PASSWORD=\"{words}\""),
+        format!("export DB_PASSWORD='{lines}'"),
+        format!("DB_PASSWORD=\"{words}"),
+        format!("{{\"password\": \"{long}\"}}"),
+        format!("DEPLOY_TOKEN={long}"),
+        format!("deploy_token: {long}"),
+        format!("Authorization: Bearer {long}"),
+        format!("bearer {long} Bearer {long}"),
+        format!("https://me:{long}@example.com"),
+        format!("ghp_{long}"),
+        format!("eyJhbGciOiJIUzI1NiJ9.{long}.{long}"),
+    ] {
+        let redacted = engine.redact(&format!("before\n{text}\nafter")).text;
+        let start = text.get(..20).unwrap();
+        assert!(
+            redacted.len() < 100 && redacted.ends_with("\nafter"),
+            "{start}: {}",
+            redacted.len()
+        );
+    }
+}
+
+/// Text that almost matches again and again must not cost the square of its length.
+#[test]
+fn hk12_time_grows_with_the_length_only() {
+    let engine = world().engine();
+    for part in [
+        "PASSWORD=\"",
+        "password: '",
+        "PASSWORD='\"",
+        "PASSWORD=\"\\\"",
+        "-sk-ant-",
+        "https://a:b",
+        "bearer ",
+        "PASSWORD=`$",
+        "eyJhbG.",
+        "Authorization: ",
+        "token=",
+    ] {
+        let text = part.repeat(262_144 / part.len());
+        let start = std::time::Instant::now();
+        engine.redact(&text);
+        assert!(start.elapsed().as_secs() < 5, "{part}: {:?}", start.elapsed());
     }
 }
 

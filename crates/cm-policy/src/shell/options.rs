@@ -42,6 +42,18 @@ impl Options<'_> {
 }
 
 impl<'a> Options<'a> {
+    /// Everything before the argument that holds the last option with one of `names`.
+    pub fn before(&self, names: &[&str], args: &'a [Arg]) -> &'a [Arg] {
+        let last = self
+            .given
+            .iter()
+            .rposition(|(name, _)| names.contains(&name.as_str()));
+        let end = last.and_then(|at| self.ends.get(at)).copied().unwrap_or_default();
+        // Options of one argument share their end.
+        let start = self.ends.iter().copied().filter(|e| *e < end).max();
+        args.get(..start.unwrap_or_default()).unwrap_or_default()
+    }
+
     /// Everything that follows the last option with one of `names`.
     pub fn after(&self, names: &[&str], args: &'a [Arg]) -> &'a [Arg] {
         let end = self.given.iter().zip(&self.ends).rev();

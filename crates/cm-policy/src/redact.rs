@@ -49,50 +49,57 @@ const fn token(
     }
 }
 
-const LONG: usize = 4_096;
+/// This much of a value decides whether it is a secret. Then all of it goes, however long it is.
+const PROBE: usize = 512;
 
 const TOKENS: [Token; 42] = [
     token("AKIA", "aws-key", upper_alnum, 16, 16),
     token("ASIA", "aws-key", upper_alnum, 16, 16),
     token("ABIA", "aws-key", upper_alnum, 16, 16),
     token("ACCA", "aws-key", upper_alnum, 16, 16),
-    token("github_pat_", "github-token", url_safe, 40, LONG),
-    token("ghp_", "github-token", alnum, 30, LONG),
-    token("gho_", "github-token", alnum, 30, LONG),
-    token("ghu_", "github-token", alnum, 30, LONG),
-    token("ghs_", "github-token", dotted, 30, LONG),
-    token("ghr_", "github-token", alnum, 30, LONG),
-    token("glpat-", "gitlab-token", dotted, 20, LONG),
-    token("gldt-", "gitlab-token", url_safe, 20, LONG),
-    token("glrt-", "gitlab-token", url_safe, 20, LONG),
-    token("glptt-", "gitlab-token", url_safe, 20, LONG),
-    token("glcbt-", "gitlab-token", url_safe, 20, LONG),
-    token("xoxb-", "slack-token", url_safe, 20, LONG),
-    token("xoxp-", "slack-token", url_safe, 20, LONG),
-    token("xoxa-", "slack-token", url_safe, 20, LONG),
-    token("xoxr-", "slack-token", url_safe, 20, LONG),
-    token("xoxs-", "slack-token", url_safe, 20, LONG),
-    token("xoxe-", "slack-token", url_safe, 20, LONG),
-    token("xapp-", "slack-token", url_safe, 20, LONG),
-    token("hooks.slack.com/services/", "slack-webhook", slack_path, 20, LONG),
+    token("github_pat_", "github-token", url_safe, 40, PROBE),
+    token("ghp_", "github-token", alnum, 30, PROBE),
+    token("gho_", "github-token", alnum, 30, PROBE),
+    token("ghu_", "github-token", alnum, 30, PROBE),
+    token("ghs_", "github-token", dotted, 30, PROBE),
+    token("ghr_", "github-token", alnum, 30, PROBE),
+    token("glpat-", "gitlab-token", dotted, 20, PROBE),
+    token("gldt-", "gitlab-token", url_safe, 20, PROBE),
+    token("glrt-", "gitlab-token", url_safe, 20, PROBE),
+    token("glptt-", "gitlab-token", url_safe, 20, PROBE),
+    token("glcbt-", "gitlab-token", url_safe, 20, PROBE),
+    token("xoxb-", "slack-token", url_safe, 20, PROBE),
+    token("xoxp-", "slack-token", url_safe, 20, PROBE),
+    token("xoxa-", "slack-token", url_safe, 20, PROBE),
+    token("xoxr-", "slack-token", url_safe, 20, PROBE),
+    token("xoxs-", "slack-token", url_safe, 20, PROBE),
+    token("xoxe-", "slack-token", url_safe, 20, PROBE),
+    token("xapp-", "slack-token", url_safe, 20, PROBE),
+    token(
+        "hooks.slack.com/services/",
+        "slack-webhook",
+        slack_path,
+        20,
+        PROBE,
+    ),
     token("AIza", "google-key", url_safe, 35, 35),
-    token("GOCSPX-", "google-secret", url_safe, 20, LONG),
-    token("ya29.", "google-token", dotted, 20, LONG),
-    token("sk_live_", "stripe-key", alnum, 16, LONG),
-    token("sk_test_", "stripe-key", alnum, 16, LONG),
-    token("rk_live_", "stripe-key", alnum, 16, LONG),
-    token("rk_test_", "stripe-key", alnum, 16, LONG),
-    token("whsec_", "stripe-key", alnum, 20, LONG),
-    token("sk-ant-", "anthropic-key", url_safe, 20, LONG),
-    token("sk-proj-", "openai-key", url_safe, 20, LONG),
-    token("sk-svcacct-", "openai-key", url_safe, 20, LONG),
-    token("sk-admin-", "openai-key", url_safe, 20, LONG),
-    token("sk-or-v1-", "api-key", url_safe, 20, LONG),
-    token("sk-", "api-key", alnum, 32, LONG),
-    token("npm_", "npm-token", alnum, 36, LONG),
-    token("pypi-", "pypi-token", url_safe, 50, LONG),
-    token("hf_", "huggingface-token", alnum, 30, LONG),
-    token("dop_v1_", "digitalocean-token", alnum, 60, LONG),
+    token("GOCSPX-", "google-secret", url_safe, 20, PROBE),
+    token("ya29.", "google-token", dotted, 20, PROBE),
+    token("sk_live_", "stripe-key", alnum, 16, PROBE),
+    token("sk_test_", "stripe-key", alnum, 16, PROBE),
+    token("rk_live_", "stripe-key", alnum, 16, PROBE),
+    token("rk_test_", "stripe-key", alnum, 16, PROBE),
+    token("whsec_", "stripe-key", alnum, 20, PROBE),
+    token("sk-ant-", "anthropic-key", url_safe, 20, PROBE),
+    token("sk-proj-", "openai-key", url_safe, 20, PROBE),
+    token("sk-svcacct-", "openai-key", url_safe, 20, PROBE),
+    token("sk-admin-", "openai-key", url_safe, 20, PROBE),
+    token("sk-or-v1-", "api-key", url_safe, 20, PROBE),
+    token("sk-", "api-key", alnum, 32, PROBE),
+    token("npm_", "npm-token", alnum, 36, PROBE),
+    token("pypi-", "pypi-token", url_safe, 50, PROBE),
+    token("hf_", "huggingface-token", alnum, 30, PROBE),
+    token("dop_v1_", "digitalocean-token", alnum, 60, PROBE),
     token("AGE-SECRET-KEY-1", "age-key", upper_alnum, 50, 70),
 ];
 
@@ -294,6 +301,11 @@ impl<'a> Scan<'a> {
         at + bytes.iter().take(most).take_while(|b| accept(**b)).count()
     }
 
+    /// End of the same run without a limit. Only for a value that is redacted, so that no byte is looked at twice.
+    fn rest(&self, at: usize, accept: impl FnMut(u8) -> bool) -> usize {
+        self.run(at, usize::MAX, accept)
+    }
+
     fn slice(&self, range: &Range<usize>) -> &'a str {
         self.text.get(range.clone()).unwrap_or_default()
     }
@@ -323,11 +335,11 @@ impl<'a> Scan<'a> {
             .filter(|t| rest.starts_with(t.start))
             .find_map(|token| {
                 let body = at + token.start.len();
-                let end = self.run(body, LONG, token.body);
+                let end = self.run(body, PROBE, token.body);
                 let fits = token.len.contains(&(end - body));
                 let has_digit = self.slice(&(body..end)).bytes().any(|b| b.is_ascii_digit());
-                (!inside_word && fits && has_digit).then_some(Secret {
-                    range: at..end,
+                (!inside_word && fits && has_digit).then(|| Secret {
+                    range: at..self.rest(end, token.body),
                     kind: token.kind,
                 })
             })
@@ -345,12 +357,11 @@ impl<'a> Scan<'a> {
             self.authorization(at + AUTHORIZATION.len())
         } else if rest.starts_with(BEARER) {
             let start = at + BEARER.len();
-            let range = start..self.run(start, LONG, |b| {
-                dotted(b) || matches!(b, b'+' | b'/' | b'=' | b'~')
-            });
+            let accept = |b| dotted(b) || matches!(b, b'+' | b'/' | b'=' | b'~');
+            let range = start..self.run(start, PROBE, accept);
             let has_digit = self.slice(&range).bytes().any(|b| b.is_ascii_digit());
-            (range.len() >= 20 && has_digit).then_some(Secret {
-                range,
+            (range.len() >= 20 && has_digit).then(|| Secret {
+                range: start..self.rest(range.end, accept),
                 kind: "authorization",
             })
         } else {
@@ -395,7 +406,7 @@ impl<'a> Scan<'a> {
     /// `scheme://user:password@host`. The user name stays.
     fn url_user(&self, start: usize) -> Option<Secret> {
         let stops = |b: u8| b.is_ascii_whitespace() || b"/?#@\"'<>`)\\".contains(&b);
-        let end = self.run(start, 512, |b| !stops(b));
+        let end = self.rest(start, |b| !stops(b));
         if self.byte(end) != Some(b'@') {
             return None;
         }
@@ -417,10 +428,11 @@ impl<'a> Scan<'a> {
         if self.before(at).is_some_and(url_safe) {
             return None;
         }
-        let end = self.run(at, 65_536, dotted);
-        let (header, rest) = self.slice(&(at..end)).split_once('.')?;
-        (header.len() >= 10 && rest.len() >= 20).then_some(Secret {
-            range: at..end,
+        // It begins where no such character stands before it, so no byte of a header is looked at twice.
+        let header = self.rest(at, url_safe);
+        let end = self.run(header + 1, 20, dotted);
+        (header - at >= 10 && self.byte(header) == Some(b'.') && end - header > 20).then(|| Secret {
+            range: at..self.rest(end, dotted),
             kind: "jwt",
         })
     }
@@ -433,14 +445,14 @@ impl<'a> Scan<'a> {
         if self.byte(word) == Some(b' ') {
             start = word + 1;
         }
-        let range = start..self.run(start, LONG, |b| {
-            !b.is_ascii_whitespace() && !b"\"'`\\".contains(&b)
-        });
-        (range.len() >= 8 && !is_placeholder(self.slice(&range)) && !self.slice(&range).contains('('))
-            .then_some(Secret {
-                range,
+        let accept = |b: u8| !b.is_ascii_whitespace() && !b"\"'`\\".contains(&b);
+        let range = start..self.run(start, PROBE, accept);
+        (range.len() >= 8 && !is_placeholder(self.slice(&range)) && !self.slice(&range).contains('(')).then(
+            || Secret {
+                range: start..self.rest(range.end, accept),
                 kind: "authorization",
-            })
+            },
+        )
     }
 
     /// Start of the value behind `=`, `:` or `=>`, and whether the separator is written without spaces.
@@ -462,11 +474,11 @@ impl<'a> Scan<'a> {
     }
 
     /// End of a quoted value. An assignment in a shell may have several lines, and one whose end was cut off counts up to
-    /// the end of its line.
+    /// the end of its line. The next quote ends every search, so a limit would save nothing.
     fn quoted_end(&self, start: usize, quote: u8, environment: bool) -> Option<usize> {
         let end = |escapes: bool, lines: bool| {
             let mut escaped = false;
-            let at = self.run(start, LONG, |b| {
+            let at = self.rest(start, |b| {
                 let inside = escaped || (b != quote && (lines || b != b'\n'));
                 escaped = escapes && !escaped && b == b'\\';
                 inside
@@ -477,7 +489,7 @@ impl<'a> Scan<'a> {
         let escapes = !(environment && quote == b'\'');
         let closed = end(escapes, false).or_else(|| environment.then(|| end(escapes, true)).flatten());
         let closed = closed.or_else(|| escapes.then(|| end(false, false)).flatten());
-        let line = || environment.then(|| self.run(start, LONG, |b| b != b'\n'));
+        let line = || environment.then(|| self.rest(start, |b| b != b'\n'));
         closed.or_else(line)
     }
 
@@ -511,7 +523,7 @@ impl<'a> Scan<'a> {
             return (fits && !is_placeholder(found)).then_some(Secret { range, kind });
         }
         let stops = |b: u8| b.is_ascii_whitespace() || b"\"'`;&|)<>,\\".contains(&b);
-        let range = value..self.run(value, LONG, |b| !stops(b));
+        let range = value..self.run(value, PROBE, |b| !stops(b));
         let found = self.slice(&range);
         let line = self.text.get(..start)?.rsplit('\n').next().unwrap_or_default();
         let is_key = tight
@@ -522,7 +534,10 @@ impl<'a> Scan<'a> {
         } else {
             is_key && looks_secret(found, kind, false)
         };
-        (fits && !is_placeholder(found)).then_some(Secret { range, kind })
+        (fits && !is_placeholder(found)).then(|| Secret {
+            range: value..self.rest(range.end, |b| !stops(b)),
+            kind,
+        })
     }
 }
 
