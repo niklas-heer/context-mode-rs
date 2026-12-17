@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::Value;
 
@@ -37,6 +38,12 @@ impl Env {
 
 pub trait Adapter: Send + Sync {
     fn profile(&self) -> &'static AgentProfile;
+
+    /// The adapter of another agent that this event really comes from, when two agents share one hook file
+    /// (Copilot CLI and VS Code). `None` means this adapter is the right one.
+    fn for_event(&self, _raw: &Value) -> Option<Arc<dyn Adapter>> {
+        None
+    }
 
     /// `None` for an event we do not handle. The hook then lets the agent continue.
     fn decode(&self, raw: &Value, env: &Env) -> Result<Option<HookEvent>>;
