@@ -7,6 +7,8 @@ use super::analyze::Arg;
 pub struct Options<'a> {
     /// Name without dashes, and the value. `-20` is the option `#` with the value `20`.
     pub given: Vec<(String, Option<String>)>,
+    /// For each of `given`, the position of the argument after it and its value.
+    ends: Vec<usize>,
     pub operands: Vec<&'a Arg>,
     /// Position of the first operand.
     pub first_operand: Option<usize>,
@@ -39,11 +41,24 @@ impl Options<'_> {
     }
 }
 
+impl<'a> Options<'a> {
+    /// Everything that follows the last option with one of `names`.
+    pub fn after(&self, names: &[&str], args: &'a [Arg]) -> &'a [Arg] {
+        let end = self.given.iter().zip(&self.ends).rev();
+        end.into_iter()
+            .find(|((name, _), _)| names.contains(&name.as_str()))
+            .and_then(|(_, end)| args.get(*end..))
+            .unwrap_or_default()
+    }
+}
+
 pub fn parse(args: &[Arg], spec: Spec) -> Options<'_> {
     let mut out = Options::default();
     let mut rest = args.iter().enumerate();
     let mut only_operands = false;
     while let Some((index, arg)) = rest.next() {
+        // Where the options of the argument before ended.
+        out.ends.resize(out.given.len(), index);
         let text = arg.text();
         let is_option = text.len() > 1 && text.starts_with('-') && !only_operands;
         if !is_option {
@@ -83,5 +98,6 @@ pub fn parse(args: &[Arg], spec: Spec) -> Options<'_> {
             }
         }
     }
+    out.ends.resize(out.given.len(), args.len());
     out
 }

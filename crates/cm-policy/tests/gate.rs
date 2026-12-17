@@ -105,6 +105,10 @@ fn hk4_shell_rules_see_every_command_in_a_line() {
         "true || git push",
         "ls | xargs git push",
         "timeout 5 nice git push",
+        "env -S git push",
+        "env -iS 'FOO=1 git' push origin",
+        "env --split-string=git push",
+        "env -u git -S git push",
         "rtk proxy git push",
         "f() { git push; }; f",
         "if true; then git push; fi",
@@ -213,11 +217,33 @@ fn hk3_path_rules_work_like_gitignore() {
 
 #[test]
 fn hk3_a_link_does_not_lead_around_a_path_rule() {
-    let world = World::with_rules(&[(DENY, RuleTool::Read, Some("secrets/**"))]);
+    let world = World::with_rules(&[
+        (DENY, RuleTool::Read, Some("secrets/**")),
+        (DENY, RuleTool::Read, Some("deep/secrets/**")),
+    ]);
     world.file("secrets/key", 10);
     std::os::unix::fs::symlink(world.dir().join("secrets"), world.dir().join("docs")).unwrap();
     assert!(is_denied(&world, read("docs/key", true)));
     assert!(is_denied(&world, shell("cat docs/key")));
+
+    // The kernel goes up from where the link leads to, and not from where it stands.
+    std::fs::create_dir_all(world.dir().join("deep/inner")).unwrap();
+    world.file("deep/secrets/key", 10);
+    std::os::unix::fs::symlink(world.dir().join("deep/inner"), world.dir().join("way")).unwrap();
+    assert!(is_denied(&world, read("way/../secrets/key", true)));
+    for command in [
+        "cat way/../secrets/key",
+        "env -C deep/secrets cat key",
+        "env --chdir=deep/secrets cat key",
+        "env -C deep -S 'cat secrets/key'",
+        "sudo -D deep/secrets cat key",
+    ] {
+        assert!(is_denied(&world, shell(command)), "{command}");
+    }
+    assert_eq!(
+        verdict(&world, shell("env -C deep/secrets true; cat key")),
+        GateVerdict::Pass
+    );
 }
 
 #[test]
@@ -462,6 +488,11 @@ fn secrets() -> Vec<(String, &'static str)> {
         ("DB_PASSWORD=correct-horse-battery".to_owned(), "correct-horse"),
         ("export API_KEY='zxcvbnm12345678'".to_owned(), "zxcvbnm12345678"),
         ("\"client_secret\": \"q8w7e6r5t4y3u2i1\"".to_owned(), "q8w7e6r5"),
+        (r#""password": "ab\"tail-of-it""#.to_owned(), "tail-of-it"),
+        (r#"DB_PASSWORD="ab\"tail-of-it""#.to_owned(), "tail-of-it"),
+        (r"DB_PASSWORD='ab\' # note".to_owned(), r"ab\"),
+        ("DB_PASSWORD=\"first\nsecond-line\"".to_owned(), "second-line"),
+        ("DB_PASSWORD=\"cut off here".to_owned(), "cut off"),
         (
             "-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA\nabcdef\n-----END RSA PRIVATE KEY-----"
                 .to_owned(),
@@ -556,7 +587,9 @@ fn hk12_no_policy_run_sees_a_secret() {
             paths: vec![format!("/tmp/{secret}")],
         },
     ];
-    for kind in kinds {
+    // One that crosses the length limit of a fact.
+    let long = [4_090, 4_080, 505, 490].map(|n| shell(&format!("echo {} {secret}", "x".repeat(n))));
+    for kind in kinds.into_iter().chain(long) {
         let decided = engine.pre_tool(
             &world.ctx(),
             &agent(ReplaceScope::None),
@@ -564,7 +597,7 @@ fn hk12_no_policy_run_sees_a_secret() {
             &call(kind.clone()),
         );
         let recording = decided.recording.unwrap();
-        assert!(!recording.transcript.contains(secret), "{kind:?}");
+        assert!(!recording.transcript.contains("ghp_0"), "{kind:?}");
         assert!(!recording.effective.contains(secret), "{kind:?}");
     }
 }

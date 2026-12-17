@@ -289,7 +289,7 @@ impl<'a> Scan<'a> {
     }
 
     /// End of the run of accepted bytes that starts at `at`, at most `most` long.
-    fn run(&self, at: usize, most: usize, accept: impl Fn(u8) -> bool) -> usize {
+    fn run(&self, at: usize, most: usize, mut accept: impl FnMut(u8) -> bool) -> usize {
         let bytes = self.text.as_bytes().get(at..).unwrap_or_default();
         at + bytes.iter().take(most).take_while(|b| accept(**b)).count()
     }
@@ -461,6 +461,26 @@ impl<'a> Scan<'a> {
         ))
     }
 
+    /// End of a quoted value. An assignment in a shell may have several lines, and one whose end was cut off counts up to
+    /// the end of its line.
+    fn quoted_end(&self, start: usize, quote: u8, environment: bool) -> Option<usize> {
+        let end = |escapes: bool, lines: bool| {
+            let mut escaped = false;
+            let at = self.run(start, LONG, |b| {
+                let inside = escaped || (b != quote && (lines || b != b'\n'));
+                escaped = escapes && !escaped && b == b'\\';
+                inside
+            });
+            (self.byte(at) == Some(quote)).then_some(at)
+        };
+        // A backslash is an ordinary character between single quotes of a shell.
+        let escapes = !(environment && quote == b'\'');
+        let closed = end(escapes, false).or_else(|| environment.then(|| end(escapes, true)).flatten());
+        let closed = closed.or_else(|| escapes.then(|| end(false, false)).flatten());
+        let line = || environment.then(|| self.run(start, LONG, |b| b != b'\n'));
+        closed.or_else(line)
+    }
+
     /// `NAME=value`, `"name": "value"`, `name: value` and `--name value`.
     fn named_value(&self, end: usize) -> Option<Secret> {
         let is_name = |b: u8| alnum(b) || b == b'_' || b == b'-';
@@ -485,11 +505,10 @@ impl<'a> Scan<'a> {
         // A shell or environment assignment. Everything behind it is the value.
         let environment = tight && (flag || !name.bytes().any(|b| b.is_ascii_lowercase()));
         if let Some(quote @ (b'"' | b'\'' | b'`')) = self.byte(value) {
-            let range = value + 1..self.run(value + 1, LONG, |b| b != quote && b != b'\n');
-            let closed = self.byte(range.end) == Some(quote);
+            let range = value + 1..self.quoted_end(value + 1, quote, environment)?;
             let found = self.slice(&range);
             let fits = (environment && !is_small_number(found, kind)) || looks_secret(found, kind, true);
-            return (closed && fits && !is_placeholder(found)).then_some(Secret { range, kind });
+            return (fits && !is_placeholder(found)).then_some(Secret { range, kind });
         }
         let stops = |b: u8| b.is_ascii_whitespace() || b"\"'`;&|)<>,\\".contains(&b);
         let range = value..self.run(value, LONG, |b| !stops(b));

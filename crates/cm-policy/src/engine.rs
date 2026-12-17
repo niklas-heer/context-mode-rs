@@ -204,9 +204,9 @@ impl Engine {
             None => Ok(()),
             Some(found) if found.rule.effect == RuleEffect::Ask => Err(denied(format!(
                 "{}. A ctx tool cannot ask, so use your own shell tool",
-                self.redact(&found.reason()).text
+                found.reason(|text| self.redact(text).text)
             ))),
-            Some(found) => Err(denied(self.redact(&found.reason()).text)),
+            Some(found) => Err(denied(found.reason(|text| self.redact(text).text))),
         }
     }
 
@@ -285,7 +285,7 @@ impl Gate for Engine {
         Ok(match checks.check_call(call, shell.as_ref()) {
             None => GateVerdict::Pass,
             Some(found) => {
-                let reason = self.redact(&found.reason()).text;
+                let reason = found.reason(|text| self.redact(text).text);
                 match found.rule.effect {
                     RuleEffect::Deny => GateVerdict::Deny { reason },
                     RuleEffect::Ask => GateVerdict::Ask { reason },

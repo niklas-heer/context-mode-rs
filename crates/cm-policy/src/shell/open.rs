@@ -1,5 +1,7 @@
 //! Commands that run another command: `sudo`, `env`, `xargs`, `bash -c`, `eval` and the like.
 
+use cm_core::text::shell_quote;
+
 use super::analyze::Arg;
 use super::options::{self, Spec};
 
@@ -43,7 +45,7 @@ fn wrapper(name: &str) -> Option<(Spec, usize)> {
             ),
             0,
         ),
-        "env" => (spec("uCPS", &["unset", "chdir", "split-string"]), 0),
+        "env" => (spec("uCPSa", &["unset", "chdir", "split-string", "argv0"]), 0),
         "nohup" | "setsid" | "builtin" | "unbuffer" | "chronic" | "coproc" | "command" => (spec("", &[]), 0),
         "time" => (spec("fo", &["format", "output"]), 0),
         "nice" => (spec("n", &["adjustment"]), 0),
@@ -119,6 +121,21 @@ pub fn open(name: &str, args: &[Arg]) -> Vec<Opened> {
     }
 }
 
+/// The directory in which a wrapper starts its command.
+pub fn start_dir(name: &str, args: &[Arg]) -> Option<Arg> {
+    let names: &[&str] = match name {
+        "env" => &["C", "chdir"],
+        "sudo" | "doas" => &["D", "chdir"],
+        _ => return None,
+    };
+    let rest = args.get(1..)?;
+    let (spec, _) = wrapper(name)?;
+    let parsed = options::parse(rest, spec);
+    let dir = parsed.value(names)?;
+    let known = rest.iter().all(|a| a.is_literal() || !a.text().ends_with(dir));
+    Some(Arg::new(dir, known))
+}
+
 fn plain(name: &str, rest: &[Arg]) -> Option<Opened> {
     let (spec, skip) = wrapper(name)?;
     let parsed = options::parse(rest, spec);
@@ -128,7 +145,16 @@ fn plain(name: &str, rest: &[Arg]) -> Option<Opened> {
     if name == "env"
         && let Some(text) = parsed.value(&["S", "split-string"])
     {
-        return Some(Opened::Script(text.to_owned()));
+        // The words behind it are further arguments of the command in the text.
+        let rest = parsed.after(&["S", "split-string"], rest);
+        let rest = rest.iter().map(|a| shell_quote(a.text()));
+        return Some(Opened::Script(
+            [text.to_owned()]
+                .into_iter()
+                .chain(rest)
+                .collect::<Vec<_>>()
+                .join(" "),
+        ));
     }
     let mut start = parsed.first_operand? + skip;
     while matches!(name, "env" | "sudo" | "doas") && rest.get(start).is_some_and(|a| is_assignment(a.text()))

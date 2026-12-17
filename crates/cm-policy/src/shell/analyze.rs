@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use super::open::{Opened, open};
+use super::open::{Opened, open, start_dir};
 use super::parse::{Node, Redirect, RedirectOp, Simple, SubKind, Word, parse};
 use super::tools;
 
@@ -66,6 +66,15 @@ pub struct Arg {
 }
 
 impl Arg {
+    pub fn new(text: &str, literal: bool) -> Self {
+        Self {
+            text: text.to_owned(),
+            literal,
+            computed: !literal,
+            ..Self::default()
+        }
+    }
+
     pub fn text(&self) -> &str {
         &self.text
     }
@@ -405,6 +414,10 @@ impl Walker {
         } else {
             (Vec::new(), input)
         };
+        let before = self.dir.clone();
+        if let Some(dir) = start_dir(&name, args) {
+            self.change_dir(&[dir]);
+        }
         let mut shown = None;
         for inner in &opened {
             let (flow, visible) = match inner {
@@ -426,6 +439,10 @@ impl Walker {
             if visible {
                 shown = Some(flow);
             }
+        }
+        // These run in the same shell, so a `cd` inside them stays.
+        if !matches!(&*name, "eval" | "builtin" | "command" | "time") {
+            self.dir = before;
         }
         if let Some(flow) = shown {
             return flow;
@@ -527,12 +544,7 @@ fn added_by_xargs(args: &[Arg], input: &Flow) -> Vec<Arg> {
     {
         return Vec::new();
     }
-    let word = |text: &str, literal| Arg {
-        text: text.to_owned(),
-        literal,
-        computed: !literal,
-        ..Arg::default()
-    };
+    let word = Arg::new;
     match &input.text {
         Some(text) => text
             .split_whitespace()

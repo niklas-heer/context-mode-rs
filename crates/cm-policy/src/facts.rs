@@ -11,7 +11,7 @@ use crate::rules::host_matches;
 use crate::shell::{self, Analysis};
 
 /// Version of the code in this module and in [`crate::shell`]. Raise it when the same call gives other facts.
-pub const EXTRACTOR: u32 = 1;
+pub const EXTRACTOR: u32 = 2;
 
 const MAX_COMMAND: usize = 4_096;
 const MAX_COMMANDS: usize = 64;
@@ -74,17 +74,18 @@ impl Facts<'_> {
         HostValue::String((self.redact)(text))
     }
 
+    /// The order matters: half a secret is no longer found.
+    fn cut(&self, text: &str, most: usize) -> HostValue {
+        HostValue::String(text::prefix(&(self.redact)(text), most).to_owned())
+    }
+
     pub fn commands(&self, shell: &Analysis) -> HostValue {
         let commands = shell.calls.iter().take(MAX_COMMANDS);
-        HostValue::List(
-            commands
-                .map(|c| self.text(text::prefix(&c.argv.join(" "), MAX_WORDS)))
-                .collect(),
-        )
+        HostValue::List(commands.map(|c| self.cut(&c.argv.join(" "), MAX_WORDS)).collect())
     }
 
     fn shell(&self, command: &str, shell: &Analysis) -> HostValue {
-        let command = (self.redact)(text::prefix(command.trim(), MAX_COMMAND));
+        let command = text::prefix(&(self.redact)(command.trim()), MAX_COMMAND).to_owned();
         let simple = shell.parsed
             && shell.calls.len() == 1
             && !command.contains(['\n', '|', '>', '<', '&', ';', '$', '`']);

@@ -32,17 +32,18 @@ pub struct Found<'a> {
 
 impl Found<'_> {
     /// One line that names the rule and the file it comes from.
-    pub fn reason(&self) -> String {
+    pub fn reason(&self, redact: impl Fn(&str) -> String) -> String {
         let effect = match self.rule.effect {
             RuleEffect::Deny => "denied",
             RuleEffect::Ask => "held for confirmation",
         };
         let pattern = self.rule.pattern.as_deref().unwrap_or("*");
-        let subject = text::prefix(text::first_line(&self.subject), 120);
-        format!(
+        let subject = redact(&self.subject);
+        let subject = text::prefix(text::first_line(&subject), 120);
+        redact(&format!(
             "`{subject}` is {effect} by the rule `{pattern}` in {}",
             self.rule.origin.display()
-        )
+        ))
     }
 }
 
@@ -188,11 +189,16 @@ impl<'a> Rules<'a> {
             return Some(path.to_owned());
         };
         let start = dir.map_or_else(|| self.cwd.to_path_buf(), |d| self.cwd.join(self.expand(d)));
-        let plain = normalize(&start.join(self.expand(path)));
-        // The real path too, so that a link does not lead around a rule.
-        let real = real_path(&plain);
-        let covered = self.covers_path(pattern, &rule.base, &plain)
-            || real.is_some_and(|real| self.covers_path(pattern, &rule.base, &real));
+        let written = start.join(self.expand(path));
+        let plain = normalize(&written);
+        // The real path too, so that a link does not lead around a rule. The kernel follows a link before it goes up with
+        // `..`, and a shell's `cd` does it the other way round.
+        let real = [real_path(&written), real_path(&plain)];
+        let covered = real
+            .into_iter()
+            .flatten()
+            .chain([plain])
+            .any(|path| self.covers_path(pattern, &rule.base, &path));
         covered.then(|| path.to_owned())
     }
 
@@ -389,6 +395,6 @@ fn normalize(path: &Path) -> PathBuf {
 fn real_path(path: &Path) -> Option<PathBuf> {
     path.ancestors().find_map(|known| {
         let real = known.canonicalize().ok()?;
-        Some(real.join(path.strip_prefix(known).ok()?))
+        Some(normalize(&real.join(path.strip_prefix(known).ok()?)))
     })
 }
