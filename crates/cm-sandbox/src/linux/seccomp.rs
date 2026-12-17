@@ -139,6 +139,9 @@ const NAMESPACES: &[libc::c_int] = &[
 #[cfg(target_arch = "x86_64")]
 const X32_BIT: u32 = 0x4000_0000;
 
+/// The bits of a socket's type without its flags.
+const SOCKET_KIND: u64 = 0xf;
+
 type Rules = BTreeMap<i64, Vec<SeccompRule>>;
 
 pub fn apply(rules: Seccomp) -> Result<(), String> {
@@ -184,7 +187,14 @@ fn build(rules: Seccomp) -> Result<Vec<BpfProgram>, seccompiler::BackendError> {
         known.push(libc::AF_UNIX);
     }
     let others: Vec<_> = known.iter().map(|f| (0, Op::Ne, family(*f))).collect();
-    let sockets = Rules::from([(libc::SYS_socket, vec![when(&others)?])]);
+    let mut sockets = Rules::from([(libc::SYS_socket, vec![when(&others)?])]);
+    if !rules.unix {
+        // Half of a connected pair of datagram sockets can still send to any named socket.
+        let pairs = [libc::SOCK_DGRAM, libc::SOCK_RAW]
+            .map(|kind| when(&[(1, Op::MaskedEq(SOCKET_KIND), u64::from(kind.cast_unsigned()))]));
+        let pairs = pairs.into_iter().collect::<Result<_, _>>()?;
+        sockets.insert(libc::SYS_socketpair, pairs);
+    }
 
     let mut filters = vec![
         filter(always(UNKNOWN), libc::ENOSYS)?,

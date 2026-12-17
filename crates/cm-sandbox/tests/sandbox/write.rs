@@ -243,6 +243,76 @@ fn sb_2_configuration_anywhere_in_the_worktree_is_protected() {
 }
 
 #[test]
+fn sb_2b_what_cannot_be_checked_cannot_be_changed() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let w = World::new();
+    if !w.offers(Tier::Bwrap) {
+        return;
+    }
+    let mode = |path: &str, mode| {
+        fs::set_permissions(w.project.join(path), fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let dirs = [("closed", 0o000), ("names-only", 0o444), ("hidden", 0o311)];
+    for (dir, bits) in dirs {
+        fs::create_dir_all(w.project.join(dir).join("a/.claude")).unwrap();
+        fs::write(w.project.join(dir).join("a/.claude/settings.json"), "{}").unwrap();
+        mode(dir, bits);
+    }
+    let out = w.write_shell(
+        "for d in closed names-only hidden; do (chmod 755 $d || echo x >$d/a/.claude/settings.json) 2>/dev/null \
+         && echo $d; done; echo fine >free",
+    );
+    for (dir, _) in dirs {
+        mode(dir, 0o755);
+        let file = w.project.join(dir).join("a/.claude/settings.json");
+        assert_eq!(fs::read_to_string(file).unwrap(), "{}", "{dir}");
+    }
+    assert_eq!((out.stdout.as_str(), out.exit), ("", ExitKind::Code(0)));
+    assert!(w.project.join("free").exists());
+
+    // A run that closes a directory behind itself does not go unnoticed.
+    let out = w.write_shell("mkdir new; echo x >new/Makefile; chmod 0 new");
+    mode("new", 0o755);
+    assert!(
+        out.notes.iter().any(|n| n.starts_with("Not every changed file")),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn sb_2b_a_hard_link_to_git_configuration_outside_stops_the_run() {
+    let w = World::new();
+    if !w.offers(Tier::Bwrap) {
+        return;
+    }
+    let tree = w.home.join("linked");
+    git(&w.project, &["worktree", "add", "-q", tree.to_str().unwrap()]);
+    let run = || {
+        let grant = Grant {
+            network: false,
+            write: true,
+        };
+        let exec = ApprovedExec::from_gate(writing("true"), grant);
+        w.sandbox(Tier::Bwrap)
+            .run(&w.ctx_at(&tree), &exec, &CancelToken::new())
+    };
+    // The store of a package manager looks like this.
+    fs::write(w.home.join("store"), "x").unwrap();
+    fs::hard_link(w.home.join("store"), tree.join("module.js")).unwrap();
+    assert_eq!(run().unwrap().exit, ExitKind::Code(0));
+
+    fs::write(w.project.join(".git/hooks/pre-commit"), "").unwrap();
+    for file in ["config", "hooks/pre-commit"] {
+        let alias = tree.join("alias");
+        fs::hard_link(w.project.join(".git").join(file), &alias).unwrap();
+        let e = run().unwrap_err();
+        assert_eq!(e.code, Code::Denied);
+        assert!(e.message().contains("hard link"), "{e}");
+        fs::remove_file(alias).unwrap();
+    }
+}
+
+#[test]
 fn sb_2b_a_hard_link_to_a_protected_file_stops_the_run() {
     for (kept, open) in [
         (".git/config", "copy"),

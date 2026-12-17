@@ -527,7 +527,7 @@ impl<'a> Case<'a> {
                 ));
             }
             if !complete {
-                notes.push("The worktree is too large to check every changed file".to_owned());
+                notes.push("Not every changed file could be checked".to_owned());
             }
             return notes;
         }

@@ -183,10 +183,16 @@ impl Toolbox {
             SYSTEM.iter().any(|s| dir.starts_with(s))
                 || TOOLCHAINS.iter().any(|t| dir.starts_with(self.home.join(t)))
         };
+        // Some sandboxes leave an empty `.git` behind. Anything else of that name counts, also when git would refuse it.
+        let has_git = |dir: &Path| {
+            let git = dir.join(".git");
+            let empty = || std::fs::read_dir(&git).is_ok_and(|mut entries| entries.next().is_none());
+            git.symlink_metadata().is_ok() && !empty()
+        };
         !real
             .ancestors()
             .take_while(|dir| *dir != self.home)
-            .any(|dir| !known(dir) && dir.join(".git").symlink_metadata().is_ok())
+            .any(|dir| !known(dir) && has_git(dir))
     }
 }
 

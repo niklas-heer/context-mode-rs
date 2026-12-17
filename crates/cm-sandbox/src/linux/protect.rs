@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use cm_core::error::Code;
+use cm_core::files::read_text;
 use cm_core::{Error, Result, text::sha256_hex};
 use serde::{Deserialize, Serialize};
 
@@ -266,17 +267,26 @@ pub fn prepare(
 fn protect_nested(worktree: &Path, read_only: &mut Vec<PathBuf>, give_up: impl Fn() -> bool) -> Result<bool> {
     let known: HashSet<PathBuf> = read_only.iter().cloned().collect();
     let mut linked = Linked::default();
+    let mut pointers = Vec::new();
     let mut stack = vec![(worktree.to_path_buf(), false, false)];
     let (mut seen, mut nested) = (0_usize, 0_usize);
     while let Some((dir, protected, package)) = stack.pop() {
         if give_up() {
             return Ok(false);
         }
-        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let entries = match entries(&dir) {
+            Ok(entries) => entries,
+            // Nobody can look for configuration in it, so the run cannot change anything in it.
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied && !protected && dir != worktree => {
+                read_only.push(dir);
+                nested += 1;
+                continue;
+            }
+            Err(e) => return Err(unreadable(&dir, &e)),
+        };
+        for (path, meta) in entries {
             seen += 1;
-            let path = entry.path();
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
             let mut protected = protected || known.contains(&path);
             if !protected && !package && dir != worktree && is_config(&name) {
                 kind(&path)?;
@@ -285,20 +295,114 @@ fn protect_nested(worktree: &Path, read_only: &mut Vec<PathBuf>, give_up: impl F
                 nested += 1;
             }
             if seen > SCAN_MAX || nested > NESTED_MAX {
-                return Err(Error::new(
-                    Code::Denied,
-                    format!(
-                        "{} has too many files to protect its configuration. Run without write",
-                        worktree.display()
-                    ),
-                ));
+                return Err(too_many(worktree));
             }
-            let Ok(meta) = entry.metadata() else { continue };
+            if meta.is_file() && protected && name == ".git" {
+                pointers.push(path.clone());
+            }
             if meta.is_dir() {
-                stack.push((path, protected, package || name == PACKAGES));
+                let package = package || name == PACKAGES;
+                stack.push((path, protected, package));
             } else if meta.is_file() && meta.nlink() > 1 {
-                linked.add((meta.dev(), meta.ino()), path, protected)?;
+                linked.add(&meta, path, protected)?;
             }
+        }
+    }
+    // Package managers link files to their store, so a name outside is no reason to refuse. It is one when git obeys it.
+    if linked.has_names_outside() {
+        for dir in pointers.iter().flat_map(|p| git_dirs(p)) {
+            if !dir.starts_with(worktree) && !add_git_configuration(&dir, &mut linked, &give_up)? {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// What is in `dir`. A file that vanished meanwhile is left out, and any other problem is an error.
+fn entries(dir: &Path) -> io::Result<Vec<(PathBuf, fs::Metadata)>> {
+    let gone = |e: &io::Error| e.kind() == io::ErrorKind::NotFound;
+    let mut out = Vec::new();
+    let all = match fs::read_dir(dir) {
+        Err(e) if gone(&e) => return Ok(out),
+        all => all?,
+    };
+    for entry in all {
+        let entry = entry?;
+        match entry.metadata() {
+            Err(e) if gone(&e) => {}
+            meta => out.push((entry.path(), meta?)),
+        }
+    }
+    Ok(out)
+}
+
+fn too_many(dir: &Path) -> Error {
+    Error::new(
+        Code::Denied,
+        format!(
+            "{} has too many files to protect its configuration. Run without write",
+            dir.display()
+        ),
+    )
+}
+
+fn unreadable(path: &Path, e: &io::Error) -> Error {
+    Error::new(
+        Code::Denied,
+        format!(
+            "{} cannot be checked for protected files ({e}). Run without write, or repair its permissions",
+            path.display()
+        ),
+    )
+}
+
+/// The directories from which git reads the configuration of the checkout with this `.git` file. Git follows the file
+/// without asking where it leads, so this does the same.
+fn git_dirs(pointer: &Path) -> Vec<PathBuf> {
+    let read = |file: &Path| read_text(file).ok();
+    let own = read(pointer)
+        .and_then(|text| {
+            Some(
+                pointer
+                    .parent()?
+                    .join(text.trim().strip_prefix("gitdir:")?.trim()),
+            )
+        })
+        .and_then(|dir| dir.canonicalize().ok());
+    let common = own
+        .as_ref()
+        .and_then(|dir| dir.join(read(&dir.join("commondir"))?.trim()).canonicalize().ok());
+    own.into_iter().chain(common).collect()
+}
+
+/// Add the configuration and the hooks of a repository outside the worktree. False when `give_up` said so.
+fn add_git_configuration(git: &Path, linked: &mut Linked, give_up: &impl Fn() -> bool) -> Result<bool> {
+    let names = GIT_FILES
+        .iter()
+        .map(|(n, _)| n)
+        .chain(GIT_DIRS)
+        .chain(GIT_OPTIONAL);
+    let mut stack: Vec<_> = names.map(|n| git.join(n)).collect();
+    let mut seen = 0_usize;
+    while let Some(path) = stack.pop() {
+        seen += 1;
+        if give_up() {
+            return Ok(false);
+        }
+        if seen > SCAN_MAX {
+            return Err(too_many(git));
+        }
+        let meta = match path.symlink_metadata() {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(unreadable(&path, &e)),
+        };
+        if meta.is_dir() {
+            let inside = entries(&path).map_err(|e| unreadable(&path, &e))?;
+            stack.extend(inside.into_iter().map(|(path, _)| path));
+        } else if meta.is_file() && meta.nlink() > 1 {
+            linked.add(&meta, path, true)?;
         }
     }
     Ok(true)
@@ -313,10 +417,21 @@ fn is_config(name: &str) -> bool {
 struct Linked {
     protected: HashMap<(u64, u64), PathBuf>,
     writable: HashMap<(u64, u64), PathBuf>,
+    /// For each writable file, the names that were not found yet.
+    missing: HashMap<(u64, u64), u64>,
 }
 
 impl Linked {
-    fn add(&mut self, file: (u64, u64), path: PathBuf, protected: bool) -> Result<()> {
+    fn has_names_outside(&self) -> bool {
+        self.missing.values().any(|n| *n > 0)
+    }
+
+    fn add(&mut self, meta: &fs::Metadata, path: PathBuf, protected: bool) -> Result<()> {
+        let file = (meta.dev(), meta.ino());
+        if !protected {
+            let missing = self.missing.entry(file).or_insert(meta.nlink());
+            *missing = missing.saturating_sub(1);
+        }
         let (own, other) = if protected {
             (&mut self.protected, &self.writable)
         } else {
@@ -360,8 +475,8 @@ fn kind(path: &Path) -> Result<Option<fs::Metadata>> {
     }
 }
 
-/// Files changed since `start` that a program outside may execute, relative and sorted. The flag is false when the
-/// worktree has too many files to look at all of them.
+/// Files changed since `start` that a program outside may execute, relative and sorted. The flag is false when not every
+/// file could be looked at.
 ///
 /// The status change time decides, because a program cannot set it.
 pub fn changed_executables(worktree: &Path, start: SystemTime, until: Instant) -> (Vec<String>, bool) {
@@ -372,22 +487,27 @@ pub fn changed_executables(worktree: &Path, start: SystemTime, until: Instant) -
     let mut out = Vec::new();
     let mut stack = vec![(worktree.to_path_buf(), false)];
     let mut seen = 0_usize;
+    let mut complete = true;
     while let Some((dir, marked)) = stack.pop() {
-        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let entries = entries(&dir).unwrap_or_else(|_| {
+            // A run cannot hide anything in a directory of another user.
+            complete &= dir
+                .metadata()
+                .is_ok_and(|m| m.uid() != rustix::process::getuid().as_raw());
+            Vec::new()
+        });
+        for (path, meta) in entries {
             seen += 1;
             if seen > SCAN_MAX || Instant::now() > until {
                 out.sort();
                 return (out, false);
             }
-            let path = entry.path();
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            let Ok(meta) = entry.metadata() else { continue };
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
             let is_repository = dir == worktree && name == ".git";
             if meta.is_dir() {
                 if !is_repository {
                     let marks = EXECUTABLE_DIRS.contains(&&*name) || CONFIG_DIRS.contains(&&*name);
-                    stack.push((path, marked || marks));
+                    stack.push((path.clone(), marked || marks));
                 }
                 continue;
             }
@@ -406,5 +526,5 @@ pub fn changed_executables(worktree: &Path, start: SystemTime, until: Instant) -
         }
     }
     out.sort();
-    (out, true)
+    (out, complete)
 }

@@ -4,7 +4,7 @@ use std::fs;
 use std::io::{Read as _, Write as _};
 use std::net::{TcpListener, UdpSocket};
 use std::os::linux::net::SocketAddrExt as _;
-use std::os::unix::net::{SocketAddr, UnixListener};
+use std::os::unix::net::{SocketAddr, UnixDatagram, UnixListener};
 use std::time::Duration;
 
 use cm_core::error::Code;
@@ -195,6 +195,42 @@ fn sb_5_sb_8_network_and_sockets_of_the_host_are_out_of_reach() {
         // Older kernels have no Landlock right for such sockets, so seccomp refuses them on that tier.
         let refused = on.stdout.matches("Address family not supported").count();
         assert_eq!(refused, if tier == Tier::Landlock { 3 } else { 0 }, "{on:?}");
+    }
+}
+
+/// Half of a connected pair of datagram sockets can send to any other socket by name.
+#[test]
+fn sb_8_a_socket_pair_does_not_reach_the_host() {
+    let w = World::new();
+    if !w.has(Language::Python) {
+        return;
+    }
+    let path = w.project.join("log.sock");
+    let host = UnixDatagram::bind(&path).unwrap();
+    host.set_nonblocking(true).unwrap();
+    let code = format!(
+        r"
+import socket
+for kind in (socket.SOCK_DGRAM, socket.SOCK_DGRAM | socket.SOCK_CLOEXEC, socket.SOCK_RAW):
+    try:
+        a, b = socket.socketpair(socket.AF_UNIX, kind)
+        a.sendto(b'x', '{}')
+        print('sent')
+    except OSError:
+        pass
+for kind in (socket.SOCK_STREAM, socket.SOCK_SEQPACKET):
+    a, b = socket.socketpair(socket.AF_UNIX, kind)
+    a.send(b'x')
+    print(b.recv(1))
+",
+        path.display()
+    );
+    for tier in TIERS {
+        if w.offers(tier) {
+            let out = w.run(tier, request(Language::Python, &code));
+            assert_eq!(out.stdout, "b'x'\nb'x'\n", "{tier:?}: {out:?}");
+            assert!(host.recv(&mut [0; 4]).is_err(), "{tier:?}");
+        }
     }
 }
 
