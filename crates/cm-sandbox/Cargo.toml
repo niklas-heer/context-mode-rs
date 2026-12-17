@@ -7,16 +7,28 @@ license.workspace = true
 publish.workspace = true
 description = "Runs model-written code in an operating system sandbox"
 
+# Stands in for the real binary in the tests of this crate: it only knows the init command.
+[[bin]]
+name = "sandbox-test-init"
+path = "tests/support/init.rs"
+test = false
+doc = false
+
 [dependencies]
 cm-core.workspace = true
-morrow.workspace = true
-rustix.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+close_fds = "0.3"
+landlock = "0.4.8"
+libc = "0.2"
+rustix = { workspace = true, features = ["event", "fs", "process", "thread"] }
+seccompiler = "0.5"
 serde.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 
 [dev-dependencies]
-cm-core = { workspace = true, features = ["fakes"] }
+tempfile.workspace = true
 
 [lints]
 workspace = true

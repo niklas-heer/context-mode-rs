@@ -1,0 +1,218 @@
+//! `write: true` (SB-2, SB-2b). Only the `bwrap` tier has it.
+
+use std::fs;
+use std::os::unix::fs::symlink;
+
+use cm_core::error::Code;
+use cm_core::exec::{ApprovedExec, ExecRequest, ExitKind, Grant, Language, Runner as _, Tier};
+use cm_core::{CancelToken, RequestCtx};
+
+use crate::world::{World, git, request, snapshot};
+
+fn writing(code: &str) -> ExecRequest {
+    ExecRequest {
+        write: true,
+        ..request(Language::Shell, code)
+    }
+}
+
+#[test]
+fn sb_2_changes_persist_and_git_can_commit() {
+    let w = World::new();
+    if !w.offers(Tier::Bwrap) {
+        return;
+    }
+    let out = w.write_shell(
+        "echo more >>a.txt; git add a.txt && git -c user.name=T -c user.email=t@example.invalid commit -qm second",
+    );
+    assert_eq!(out.exit, ExitKind::Code(0), "{out:?}");
+    assert_eq!(
+        fs::read_to_string(w.project.join("a.txt")).unwrap(),
+        "alpha\nmore\n"
+    );
+    assert!(git(&w.project, &["log", "--oneline"]).contains("second"));
+    assert_eq!(out.notes, Vec::<String>::new());
+    assert_eq!(git(&w.project, &["status", "--short"]), "");
+}
+
+#[test]
+fn sb_2_sb_2b_protected_paths_cannot_be_changed_or_created() {
+    let w = World::new();
+    if !w.offers(Tier::Bwrap) {
+        return;
+    }
+    let sub = w.project.join("pkg/inner");
+    fs::create_dir_all(&sub).unwrap();
+    fs::create_dir(w.project.join(".claude")).unwrap();
+    fs::write(w.project.join(".claude/settings.json"), "{}").unwrap();
+    let before = snapshot(&w.project);
+    let code = r"
+cd $(git rev-parse --show-toplevel)
+try() { eval $1 2>/dev/null && echo CHANGED $1; }
+try 'echo x >.git/hooks/pre-commit'
+try 'echo x >>.git/config'
+try 'git config core.pager evil'
+try 'echo x >.git/config.worktree'
+try 'echo evil >.git/commondir'
+try 'mv .git .git2'
+try 'mv .git/hooks .git/hooks2'
+try 'mv .git/config .git/config2'
+try 'ln .git/config hard'
+try 'echo x >.mcp.json'
+try 'echo x >.gitmodules'
+try 'ln -s /tmp .codex'
+try 'mkdir .codex/x'
+try 'echo x >.claude/settings.json'
+try 'echo x >.claude/new.json'
+try 'mv .claude c2'
+try 'mv pkg pkg2'
+try 'mv pkg/inner pkg/i2'
+try 'mkdir -p pkg/inner/.claude/x'
+try 'echo x >pkg/inner/.mcp.json'
+try 'chmod 777 .git/config'
+true
+";
+    let exec = ApprovedExec::from_gate(
+        writing(code),
+        Grant {
+            network: false,
+            write: true,
+        },
+    );
+    let out = w
+        .sandbox(Tier::Bwrap)
+        .run(&w.ctx_at(&sub), &exec, &CancelToken::new())
+        .unwrap();
+    assert_eq!(out.stdout, "", "{out:?}");
+    // Also no stand-ins stay behind.
+    assert_eq!(snapshot(&w.project), before);
+}
+
+/// The stand-ins for missing protected paths go away after the run. No process of the run may live to use that.
+#[test]
+fn sb_2b_a_background_process_cannot_wait_for_the_end_of_the_protection() {
+    let mut w = World::new();
+    w.env.vars.remove("XDG_RUNTIME_DIR");
+    if !w.offers(Tier::Bwrap) {
+        return;
+    }
+    let before = snapshot(&w.project);
+    for _ in 0..10 {
+        let out = w.write_shell(
+            "for i in 1 2 3 4; do setsid sh -c 'while :; do (echo x >.mcp.json; mkdir .codex/x; echo x >.git/commondir) 2>/dev/null; done' & done; echo ok",
+        );
+        assert_eq!(out.stdout, "ok\n", "{out:?}");
+        assert_eq!(snapshot(&w.project), before);
+    }
+}
+
+#[test]
+fn sb_2_the_git_file_of_a_linked_worktree_is_protected() {
+    let w = World::new();
+    if !w.offers(Tier::Bwrap) {
+        return;
+    }
+    let tree = w.home.join("work/linked");
+    git(&w.project, &["worktree", "add", "-q", tree.to_str().unwrap()]);
+    let before = (fs::read(tree.join(".git")).unwrap(), snapshot(&w.project));
+    let code = format!(
+        "echo 'gitdir: /tmp/evil' >.git; mv .git g; echo x >{}/.git/hooks/post-checkout; echo ok >new.txt; git log --oneline",
+        w.project.display()
+    );
+    let exec = ApprovedExec::from_gate(
+        writing(&code),
+        Grant {
+            network: false,
+            write: true,
+        },
+    );
+    let out = w
+        .sandbox(Tier::Bwrap)
+        .run(&w.ctx_at(&tree), &exec, &CancelToken::new())
+        .unwrap();
+    assert!(out.stdout.contains("first commit"), "{out:?}");
+    assert_eq!(
+        (fs::read(tree.join(".git")).unwrap(), snapshot(&w.project)),
+        before
+    );
+    assert!(tree.join("new.txt").exists());
+}
+
+#[test]
+fn sb_2b_a_protected_symlink_stops_the_run() {
+    let w = World::new();
+    if !w.offers(Tier::Bwrap) {
+        return;
+    }
+    symlink(w.home.join(".claude"), w.project.join(".claude")).unwrap();
+    let e = w.try_run(Tier::Bwrap, writing("echo ran >ran")).unwrap_err();
+    assert_eq!(e.code, Code::Denied);
+    assert!(e.message().contains(".claude is a symlink"), "{e}");
+    assert!(!w.project.join("ran").exists());
+    assert!(!w.project.join(".codex").exists());
+}
+
+#[test]
+fn sb_2_changed_files_that_a_host_program_executes_are_named() {
+    let w = World::new();
+    if !w.offers(Tier::Bwrap) {
+        return;
+    }
+    fs::write(w.project.join("Makefile"), "all:\n").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(60));
+    let out = w.write_shell(
+        "echo '{}' >package.json; mkdir -p sub/.cargo; echo x >sub/.cargo/config.toml; echo x >plain.txt; touch -d 2001-01-01 package.json; git init -q nested; true",
+    );
+    let note = &out.notes[0];
+    assert!(note.contains("package.json") || note.contains("more"), "{note}");
+    assert!(note.contains("nested/.git/"), "{note}");
+    assert!(
+        !note.contains("Makefile") && !note.contains("plain.txt"),
+        "{note}"
+    );
+    let out = w.write_shell("echo 'all: x' >Makefile");
+    assert_eq!(out.notes.len(), 1);
+    assert!(out.notes[0].ends_with("may execute: Makefile"), "{out:?}");
+}
+
+#[test]
+fn sb_8_write_access_needs_the_bwrap_tier() {
+    let w = World::new();
+    if !w.offers(Tier::Landlock) {
+        return;
+    }
+    let e = w.try_run(Tier::Landlock, writing("echo x >x")).unwrap_err();
+    assert_eq!(e.code, Code::NoSandbox);
+    assert!(e.message().contains("bubblewrap"), "{e}");
+}
+
+#[test]
+fn sb_2b_parallel_writers_take_turns() {
+    let w = World::new();
+    if !w.offers(Tier::Bwrap) {
+        return;
+    }
+    let before = snapshot(&w.project).len();
+    let sandbox = w.sandbox(Tier::Bwrap);
+    let ctx: RequestCtx = w.ctx();
+    std::thread::scope(|s| {
+        for i in 0..4 {
+            let (sandbox, ctx) = (&sandbox, &ctx);
+            s.spawn(move || {
+                let code = format!(
+                    "echo x >.mcp.json; mkdir .codex/y; sleep 0.05; echo x >.mcp.json; echo {i} >out{i}; true"
+                );
+                let exec = ApprovedExec::from_gate(
+                    writing(&code),
+                    Grant {
+                        network: false,
+                        write: true,
+                    },
+                );
+                sandbox.run(ctx, &exec, &CancelToken::new()).unwrap();
+            });
+        }
+    });
+    assert_eq!(snapshot(&w.project).len(), before + 4);
+    assert!(!w.project.join(".mcp.json").exists() && !w.project.join(".codex").exists());
+}
