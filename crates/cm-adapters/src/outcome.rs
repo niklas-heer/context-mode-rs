@@ -212,7 +212,15 @@ fn field_exit_code(raw: &Value) -> Option<i32> {
         .into_iter()
         .flatten()
         .find_map(|p| keys.iter().find_map(|k| p.get(*k)?.as_i64()));
-    found.and_then(|n| i32::try_from(n).ok())
+    found
+        .and_then(|n| i32::try_from(n).ok())
+        .or_else(|| exit_status(raw))
+}
+
+/// Kiro: `result[0].exit_status`, as `"2"` or `"exit status: 2"`.
+fn exit_status(raw: &Value) -> Option<i32> {
+    let status = raw.get("result")?.get(0)?.get("exit_status")?.as_str()?;
+    status.rsplit([' ', ':']).next()?.parse().ok()
 }
 
 /// Agents without a field for it write the code in the first or last lines: `Exit code 2`, `Exit Code: 2`,

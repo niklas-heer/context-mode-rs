@@ -23,7 +23,11 @@ struct Last {
     session: Option<SessionId>,
 }
 
+/// The hook at session start may run this long before the host starts the server.
+const START_SLACK_MS: i64 = 120_000;
+
 pub struct Host {
+    started_ms: i64,
     pub services: Services,
     pub env: Env,
     workspace: Option<PathBuf>,
@@ -39,6 +43,7 @@ impl Host {
         });
         services.stores = Arc::clone(&opened) as Arc<dyn Stores>;
         Self {
+            started_ms: now_ms(),
             services,
             env,
             workspace,
@@ -83,8 +88,20 @@ impl Host {
                 .unwrap_or_default()
         };
         let mut ctx = RequestCtx::new(adapter.profile().id, project, session, now_ms());
+        // A purge never acts on a session that we only worked out.
+        if !ctx.session.is_known() && tool != "ctx_purge" {
+            ctx.session = self.seen_session(&ctx).unwrap_or_default();
+        }
         ctx.call_id = meta_text(meta, CALL_KEYS).map(ToOwned::to_owned);
         Ok(ctx)
+    }
+
+    /// The session that the hooks recorded, for hosts that do not send one. Not kept: the user may start another.
+    fn seen_session(&self, ctx: &RequestCtx) -> Option<SessionId> {
+        let store = self.services.stores.open(&ctx.project).ok()?;
+        store
+            .session_since(ctx, self.started_ms.saturating_sub(START_SLACK_MS))
+            .ok()?
     }
 
     /// Context of a bridge message. Each message names its own directory and session.

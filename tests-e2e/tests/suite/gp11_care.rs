@@ -202,11 +202,12 @@ fn set_timeouts(world: &World) -> usize {
     for hook in scan(&world.home).hooks {
         let Some(old) = hook.timeout else { continue };
         let text = std::fs::read_to_string(&hook.file).unwrap();
-        let compact = format!("\"timeout\":{old}");
-        let spaced = format!("\"timeout\": {old}");
-        let new = text
-            .replace(&compact, "\"timeout\":77")
-            .replace(&spaced, "\"timeout\": 77");
+        let mut new = text;
+        for key in ["timeout", "timeoutSec"] {
+            new = new
+                .replace(&format!("\"{key}\":{old}"), &format!("\"{key}\":77"))
+                .replace(&format!("\"{key}\": {old}"), &format!("\"{key}\": 77"));
+        }
         std::fs::write(&hook.file, new).unwrap();
         changed += 1;
     }

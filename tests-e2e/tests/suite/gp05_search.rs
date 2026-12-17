@@ -336,15 +336,11 @@ fn a_label_moves_and_a_handle_stays() {
             .len()
     };
     let large = text::log(400_000);
-    let first = server.index("large", &large).handle();
+    server.index("large", &large);
     server.finish().expect("an end");
     let before = size();
     let mut server = Mcp::start(&world, AGENT);
-    assert_eq!(
-        server.index("large", &large).handle(),
-        first,
-        "the same content has one handle"
-    );
+    server.index("large", &large).has("unchanged");
     server.finish().expect("an end");
     assert!(
         size() < before + 100_000,
@@ -808,6 +804,8 @@ fn large_and_odd_texts_are_indexed() {
     );
     server.call("ctx_index", json!({"path": "huge.log"})).ok();
     server.search("heron lands").has("the heron lands at noon");
-    server.index("empty", " ");
+    server
+        .call("ctx_index", json!({"content": " ", "source": "empty"}))
+        .error_code("INVALID_ARGS");
     assert!(server.finish().is_some(), "the server ends after large texts");
 }

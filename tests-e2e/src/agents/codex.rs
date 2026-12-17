@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 
-use super::{base, block_is_replacement, decision, json_output};
+use super::{base, decision, json_output};
 use crate::agent::{Compaction, Effect, Event, Host, Native, Outcome, Replace, Site, Source, Tool};
 use crate::proc::Finished;
 
@@ -132,12 +132,13 @@ impl Host for Codex {
     }
 
     fn effect(&self, event: &Event, output: &Finished) -> Effect {
-        let effect = decision(&json_output(output));
-        // `decision: "block"` after the tool replaces the result with the reason.
-        if matches!(event, Event::Post(..)) {
-            block_is_replacement(effect)
-        } else {
-            effect
+        let reply = json_output(output);
+        let mut effect = decision(&reply);
+        // `continue: false` after a tool puts the reason in place of the result. `decision: "block"` would also mark
+        // the result as an error.
+        if matches!(event, Event::Post(..)) && reply["continue"] == false {
+            effect.replace = reply["reason"].as_str().map(str::to_owned);
         }
+        effect
     }
 }

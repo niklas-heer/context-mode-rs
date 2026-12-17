@@ -218,8 +218,10 @@ pub enum Trim {
     /// After a write. While a server has the store open, nobody reads the log again from the start, so the work is
     /// left to the server and a hook stays fast.
     AfterWrite,
-    /// When a server is idle or a process ends.
+    /// When a server is idle.
     Idle,
+    /// When a server ends. The database is then complete without its log.
+    Close,
 }
 
 /// Keep the log small. Best effort: when others use the log now, one of them does it later.
@@ -228,7 +230,9 @@ pub enum Trim {
 /// alone cannot see that the log was moved already. With hooks only, the log would grow for ever.
 pub fn trim_log(conn: &Connection, path: &Path, when: Trim) {
     let size = fs::metadata(sibling(path, "-wal")).map_or(0, |m| m.len());
-    if size < LOG_MAX || (when == Trim::AfterWrite && size < LOG_LIMIT && has_server(path)) {
+    if when != Trim::Close && size < LOG_MAX
+        || (when == Trim::AfterWrite && size < LOG_LIMIT && has_server(path))
+    {
         return;
     }
     let _ = conn.busy_timeout(Duration::ZERO);

@@ -236,6 +236,7 @@ fn says_failed(result: &Value) -> bool {
     let kind = result.get("resultType").or_else(|| result.get("result_type"));
     is_true("isError")
         || is_true("is_error")
+        || result.get("success") == Some(&Value::Bool(false))
         || result.get("error").is_some_and(|e| !e.is_null())
         || matches!(
             kind.and_then(Value::as_str),

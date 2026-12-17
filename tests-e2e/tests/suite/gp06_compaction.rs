@@ -2,7 +2,7 @@
 
 use serde_json::json;
 use tests_e2e::reply::pointers;
-use tests_e2e::{Compaction, Event, Host, Outcome, Session, Source, Tool, World, agents, text};
+use tests_e2e::{Compaction, Event, Host, Outcome, Session, Source, Tool, World, agents};
 
 const AGENT: &str = "claude-code";
 
@@ -52,7 +52,6 @@ fn the_sections_have_a_fixed_order() {
     let question = Tool::Ask("Which rounding?".into(), vec!["bankers".into(), "half up".into()]);
     session.fire(&Event::Post(question, Outcome::Answer("half up".into())));
     session.server().index("tariff handbook", "a text about tariffs");
-    session.after(Tool::shell("make tables"), text::log(9_000));
     let state = session.resume();
     let at = |needle: &str| {
         state
@@ -67,7 +66,10 @@ fn the_sections_have_a_fixed_order() {
         at("first look at the tariff module"),
     ];
     assert!(order.is_sorted(), "{order:?}: {state}");
-    assert!(at("make tables") > order[4], "indexed sources come last: {state}");
+    assert!(
+        at("tariff handbook") > order[4],
+        "indexed sources come last: {state}"
+    );
 }
 
 // CS-3
@@ -373,6 +375,32 @@ fn a_failed_tool_is_an_open_error_on_every_agent() {
             "{}: {state}",
             host.id()
         );
+    }
+}
+
+// RE-1: few agents tell the server which session is calling. The hooks know it.
+#[test]
+fn the_server_finds_its_session_only_when_it_is_clear() {
+    for host in agents::with_hooks() {
+        let world = World::new();
+        let mut session = busy(&world, host.id(), "first");
+        let state = session.call("ctx_resume", &json!({})).ok().text();
+        assert!(
+            state.contains("now repair the rounding"),
+            "{}: {state}",
+            host.id()
+        );
+        if !host
+            .env(&session.site("x"))
+            .iter()
+            .any(|(k, _)| k.ends_with("SESSION_ID"))
+        {
+            session
+                .call("ctx_purge", &json!({"session": true}))
+                .error_code("INVALID_ARGS");
+            busy(&world, host.id(), "second");
+            session.call("ctx_resume", &json!({})).error_code("INVALID_ARGS");
+        }
     }
 }
 

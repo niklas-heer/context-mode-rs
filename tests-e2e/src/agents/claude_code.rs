@@ -104,7 +104,10 @@ impl Host for ClaudeCode {
     }
 
     fn env(&self, site: &Site<'_>) -> Vec<(&'static str, String)> {
-        vec![("CLAUDE_PROJECT_DIR", site.cwd.display().to_string())]
+        vec![
+            ("CLAUDE_PROJECT_DIR", site.cwd.display().to_string()),
+            ("CLAUDE_CODE_SESSION_ID", site.session.to_owned()),
+        ]
     }
 
     fn native(&self, site: &Site<'_>, event: &Event) -> Option<Native> {

@@ -123,7 +123,7 @@ Lifecycle:
 
 ### ctx_resume `{session?, seq?, offset?}`
 
-- **RE-1** Without `seq`: the state block of section 6, at most `STATE_BUDGET`. With `seq`: that journal row in full, `OUTPUT_CAP` per page with `offset`. An empty `session` means the current one.
+- **RE-1** Without `seq`: the state block of section 6, at most `STATE_BUDGET`. With `seq`: that journal row in full, `OUTPUT_CAP` per page with `offset`. An empty `session` means the current one. When the agent does not tell the server its session, the server uses the one that the hooks recorded, if only one fits: the only session of that agent and worktree that was active, or that began, since the server started. `ctx_purge` never uses such a guess.
 
 ### ctx_stats `{}`
 

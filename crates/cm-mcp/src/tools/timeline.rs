@@ -216,23 +216,27 @@ fn memory_row(call: &Call<'_>, path: &Path, rank: i64, words: &[&str]) -> Option
         .read_to_end(&mut bytes)
         .ok()?;
     let text = call.redact(&String::from_utf8_lossy(&bytes));
-    let lower = text.to_lowercase();
-    let fits = words.is_empty()
-        || words
-            .iter()
-            .flat_map(|q| q.split_whitespace())
-            .any(|w| lower.contains(&w.to_lowercase()));
-    fits.then(|| TimelineRow {
+    let words: Vec<String> = words
+        .iter()
+        .flat_map(|q| q.split_whitespace())
+        .map(str::to_lowercase)
+        .collect();
+    // The line that answers the query says more than the first one.
+    let shown = text.lines().find(|line| {
+        let line = line.to_lowercase();
+        if words.is_empty() {
+            !line.trim().is_empty()
+        } else {
+            words.iter().any(|w| line.contains(w))
+        }
+    });
+    (shown.is_some() || words.is_empty()).then(|| TimelineRow {
         cursor: Cursor {
             at_ms: i64::try_from(at.as_millis()).unwrap_or(i64::MAX),
             rank,
         },
         label: "memory".to_owned(),
         handle: path.display().to_string(),
-        first_line: text
-            .lines()
-            .find(|l| !l.trim().is_empty())
-            .unwrap_or_default()
-            .to_owned(),
+        first_line: shown.unwrap_or_default().to_owned(),
     })
 }

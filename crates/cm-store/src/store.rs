@@ -328,6 +328,10 @@ impl Store for SqliteStore {
         self.read_with(|conn| journal::latest(conn, session, kind, key))
     }
 
+    fn session_since(&self, ctx: &RequestCtx, since_ms: i64) -> Result<Option<SessionId>> {
+        self.read_with(|conn| journal::session_since(conn, ctx.agent, &commit::worktree(ctx), since_ms))
+    }
+
     fn search_events(
         &self,
         ctx: &RequestCtx,
@@ -479,7 +483,7 @@ impl Store for SqliteStore {
             return;
         };
         if self.check_file().is_ok() {
-            db::trim_log(&open.conn, &self.path, Trim::Idle);
+            db::trim_log(&open.conn, &self.path, Trim::Close);
         }
     }
 }

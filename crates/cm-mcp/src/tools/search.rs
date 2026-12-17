@@ -259,8 +259,12 @@ fn format_hit(hit: &Hit) -> String {
     );
     let label = line(&hit.label, LABEL_MAX);
     let title = line(&hit.title, LABEL_MAX);
-    let title = if title.is_empty() || title == label {
-        title
+    // The title of a text without headings is its first line, which the snippet often starts with.
+    let title = if title.is_empty()
+        || title == label
+        || hit.snippet.trim_start().starts_with(title.trim_end_matches('…'))
+    {
+        String::new()
     } else {
         format!(" › {title}")
     };

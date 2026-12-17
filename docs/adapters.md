@@ -220,7 +220,8 @@ only writes it for agents that fill it in.
 | Codex, Gemini, Qwen, Copilot CLI, Kiro | Working directory of the server | none |
 | Pi, OMP, OpenCode | Each bridge message has its own `cwd` and `session` | the same |
 
-A session id in the environment is the one at server start. It can be old after `/clear`.
+A session id in the environment is the one at server start. It can be old after `/clear`. Where the table says none, the
+server uses the session that the hooks recorded, if only one fits (RE-1).
 
 ## Limits
 

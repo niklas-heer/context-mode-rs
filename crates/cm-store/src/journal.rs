@@ -1,5 +1,7 @@
 //! Reading journal rows, and the timeline that merges them with sources.
 
+use std::collections::BTreeSet;
+
 use rusqlite::{Connection, OptionalExtension as _, Row, ToSql, named_params};
 
 use cm_core::AgentId;
@@ -91,6 +93,39 @@ pub fn latest(
         .query_row((session.as_str(), kind.as_str(), key), read)
         .optional()?;
     Ok(row.flatten())
+}
+
+/// See `Store::session_since`.
+pub fn session_since(
+    conn: &Connection,
+    agent: AgentId,
+    worktree: &str,
+    since: i64,
+) -> Sql<Option<SessionId>> {
+    let sql = "SELECT session, at_ms FROM events WHERE agent = ?1 AND worktree = ?2 AND session <> ''
+               ORDER BY seq DESC";
+    let mut active = BTreeSet::new();
+    let mut statement = conn.prepare_cached(sql)?;
+    let mut rows = statement.query((agent.as_str(), worktree))?;
+    while let Some(row) = rows.next()? {
+        if row.get::<_, i64>(1)? < since {
+            break;
+        }
+        active.insert(row.get::<_, String>(0)?);
+    }
+    if active.len() > 1 {
+        let first = "SELECT at_ms FROM events WHERE session = ?1 ORDER BY seq LIMIT 1";
+        let mut statement = conn.prepare_cached(first)?;
+        let mut began = BTreeSet::new();
+        for session in active {
+            if statement.query_row([&session], |r| r.get::<_, i64>(0))? >= since {
+                began.insert(session);
+            }
+        }
+        active = began;
+    }
+    let only = active.len() == 1;
+    Ok(active.pop_first().filter(|_| only).map(SessionId))
 }
 
 /// Rows after `after`, oldest first (SE-7). Ranks of sources are even and those of journal rows odd, so no two rows

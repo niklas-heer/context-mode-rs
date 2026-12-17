@@ -571,10 +571,13 @@ fn check_replacement(session: &mut Session<'_>, shown: &str, original: &str) {
         shown.matches(&search).count() >= 2,
         "a ranked and an ordered call: {shown}"
     );
-    assert!(
-        shown.contains(&original.len().to_string()) || shown.contains("KB") || shown.contains("KiB"),
-        "{shown}"
-    );
+    // Some agents wrap the output in a few lines of their own.
+    let size = shown
+        .split_once(" has ")
+        .and_then(|(_, rest)| rest.split_once(" B."))
+        .and_then(|(n, _)| n.parse::<usize>().ok());
+    let expected = original.len()..original.len() + 200;
+    assert!(size.is_some_and(|n| expected.contains(&n)), "{shown}");
     let source = tests_e2e::reply::handles(shown)
         .first()
         .cloned()
@@ -626,6 +629,7 @@ fn large_results_of_other_mcp_servers_are_replaced() {
         let mut session = Session::of(&world, host, "mcp");
         let tool = Tool::Mcp("github".into(), "list_issues".into(), json!({"repo": "x"}));
         let effect = session.after(tool.clone(), original.clone());
+        assert!(effect.replace.is_some(), "{}: {effect:?}", host.id());
         check_replacement(&mut session, effect.replaced(), &original);
         session.after(tool, "a short answer").nothing();
     }

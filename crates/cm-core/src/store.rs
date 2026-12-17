@@ -366,6 +366,13 @@ pub trait Store: Send + Sync {
             .find(|e| e.kind == kind && key.is_none_or(|k| e.key == k)))
     }
 
+    /// The one session of the agent and worktree in `ctx` that fits a server started at `since_ms`: the only one with
+    /// journal rows since then, or the only one that began since then. `None` when that is not clear.
+    fn session_since(&self, ctx: &RequestCtx, since_ms: i64) -> Result<Option<SessionId>> {
+        let _ = (ctx, since_ms);
+        Ok(None)
+    }
+
     /// Journal rows that fit `query`, best first.
     fn search_events(
         &self,

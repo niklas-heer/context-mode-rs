@@ -183,7 +183,7 @@ impl<'w> Session<'w> {
         self.call("ctx_resume", &json!({"session": id})).ok().text()
     }
 
-    fn site<'a>(&'a self, call: &'a str) -> Site<'a> {
+    pub fn site<'a>(&'a self, call: &'a str) -> Site<'a> {
         Site {
             session: &self.id,
             cwd: &self.cwd,
