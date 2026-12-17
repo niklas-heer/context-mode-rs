@@ -12,6 +12,12 @@ pub fn purge(conn: &mut Connection, session: &SessionId, what: Purge) -> Sql<Pur
     // Deleted text is overwritten and not only unlinked.
     conn.execute_batch("PRAGMA secure_delete = ON")?;
     let done = transaction(conn, session, what);
+    // Single words of deleted rows stay in an index until its parts are merged.
+    if done.is_ok() && what != Purge::Project {
+        for index in ["words", "trigrams", "event_words"] {
+            let _ = conn.execute_batch(&format!("INSERT INTO {index}({index}) VALUES('optimize')"));
+        }
+    }
     conn.execute_batch("PRAGMA secure_delete = OFF")?;
     let done = done?;
     // Best effort: give the space back, and get the deleted text out of the log.

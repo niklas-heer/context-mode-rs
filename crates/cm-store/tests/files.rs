@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use cm_core::AgentId;
-use cm_core::consts::{RETENTION_DAYS, SYNC_INDEX_MAX};
+use cm_core::consts::RETENTION_DAYS;
 use cm_core::context::now_ms;
 use cm_core::project::Project;
 use cm_core::store::{EventKind, Filter, Purge, Stores, WriteBatch};
@@ -345,11 +345,7 @@ fn the_log_stays_small_with_hooks_only_and_is_left_to_a_server() {
     let mut corpus = common::Corpus::new(8, 500);
     let mut hooks = |n: usize| {
         let sizes = (0..n).map(|_| {
-            put(
-                home.reopened().as_ref(),
-                &ctx,
-                text("out", &corpus.text(SYNC_INDEX_MAX * 4)),
-            );
+            put(home.reopened().as_ref(), &ctx, text("out", &corpus.text(1 << 18)));
             fs::metadata(&wal).map_or(0, |m| m.len())
         });
         sizes.max().unwrap()

@@ -33,7 +33,7 @@ rest. It works through two channels:
 | `SNIPPET_MAX` | 800 B | Largest search snippet |
 | `SEARCH_HITS` | 5 | Hits per query in one reply |
 | `RRF_K` | 60 | Reciprocal rank fusion constant |
-| `SYNC_INDEX_MAX` | 65,536 B | Larger hook payloads are stored at once and indexed later |
+| `SYNC_INDEX_MAX` | 16,384 B | Larger hook payloads are stored at once and indexed later |
 | `RECALL_BUDGET` | 1,024 B | Earlier rows added to a prompt after a compaction |
 | `CAPTURE_MAX` | 64 MiB | A run that prints more is stopped. The reply says so, and what was captured is kept |
 | `RETENTION_DAYS` | 14 | Project store with no live owner and no access for this long may be deleted |
@@ -189,7 +189,7 @@ Canonical events: session start, user prompt, before tool, after tool, before co
 
 ## 7. Storage and identity
 
-- **SQ-1** One SQLite file per project: `<home>/projects/<key>/context.db`. `<home>` is `$CONTEXT_MODE_RS_HOME`, else `~/.context-mode-rs`. Directories are 0700, files 0600.
+- **SQ-1** One SQLite file per project: `<home>/projects/<key>/context.db`. Lock files are in `<home>/locks/`. `<home>` is `$CONTEXT_MODE_RS_HOME`, else `~/.context-mode-rs`. Directories are 0700, files 0600.
 - **SQ-2** The key is a hash of the real path of the git common directory, so all worktrees share a store. Every row also has its worktree, session and agent. Without git, the key is the real path of the working directory.
 - **SQ-3** Project source per agent is one named place (environment variable, payload field or working directory). A missing source is reported, not guessed.
 - **SQ-4** WAL, `busy_timeout` 5 s, writes start with `BEGIN IMMEDIATE`. Four servers plus hooks on one store: no busy error reaches the user, `integrity_check` is ok.

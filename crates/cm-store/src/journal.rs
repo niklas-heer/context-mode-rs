@@ -75,6 +75,24 @@ pub fn of_session(conn: &Connection, session: &SessionId) -> Sql<Vec<Event>> {
     Ok(rows.filter_map(Result::transpose).collect::<Result<_, _>>()?)
 }
 
+/// The newest row of a kind, with `key` when one is given.
+pub fn latest(
+    conn: &Connection,
+    session: &SessionId,
+    kind: EventKind,
+    key: Option<&str>,
+) -> Sql<Option<Event>> {
+    let sql = format!(
+        "SELECT {COLUMNS} FROM events WHERE session = ?1 AND kind = ?2 AND (?3 IS NULL OR key = ?3)
+         ORDER BY seq DESC LIMIT 1"
+    );
+    let row = conn
+        .prepare_cached(&sql)?
+        .query_row((session.as_str(), kind.as_str(), key), read)
+        .optional()?;
+    Ok(row.flatten())
+}
+
 /// Rows after `after`, oldest first (SE-7). Ranks of sources are even and those of journal rows odd, so no two rows
 /// share a cursor.
 pub fn timeline(

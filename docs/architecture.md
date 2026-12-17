@@ -15,17 +15,17 @@ Measured 2026-12-17 on the reference machine (16 threads, Linux 7.3, btrfs/LUKS,
 | `bwrap --unshare-all … /bin/true` | 3.6 ms | 4.6 ms |
 | `systemd-run --user --scope … /bin/true` | 4.8 ms | 7.4 ms |
 
-One payload written to SQLite: 64 KiB stored 0.14 ms, Porter index 0.84 ms, trigram index 1.8 ms.
-1 MiB stored 1.7 ms, Porter 15 ms, trigram 42 ms.
+The finished store, from opening the file to the commit: 16 KiB stored and indexed 3.7 ms p50 and 9.5 ms p95, 64 KiB stored and indexed
+14 ms and 28 ms, 1 MiB stored without an index 7.3 ms and 9.5 ms. Indexing costs about 240 ms per MiB, most of it for trigrams.
 
 ## Decisions
 
 1. **One binary, no daemon.** A cold process with policy and commit is under 2 ms. A daemon would add a socket,
    stale-process handling and upgrade problems to save about 1 ms.
-2. **Store now, index on first read.** Hooks always write the full text. Payloads up to 64 KiB are indexed in the
+2. **Store now, index on first read.** Hooks always write the full text. Payloads up to 16 KiB are indexed in the
    same transaction. Larger ones are marked `pending`. The first reader indexes them before it searches, and an MCP
    server indexes pending sources after it has sent a reply. No background process, no lost content.
-3. **Contentless FTS5 over one stored text.** `source_text` holds the text once. Chunks are byte ranges into it. Two
+3. **Contentless FTS5 over one stored text.** `blob_text` holds the text once. Chunks are byte ranges into it. Two
    contentless FTS5 tables (`contentless_delete=1`) index the chunk: `porter unicode61 remove_diacritics 2` with title and
    body, and `trigram`. Snippets are built in Rust. The ordered read is the text itself, so it is exact.
 4. **Hand-written MCP over stdio, threads, no async runtime.** Nine tools, two protocol generations, cancellation and
@@ -78,7 +78,7 @@ Rules that the types express:
 
 ## Storage
 
-`blobs` hold immutable text once per content hash, with a `pending` flag. A separate list of whole words serves
+`blobs` hold immutable text once per content hash, with a `pending` flag. The `vocabulary` table lists whole words for
 typo correction, because the Porter index only knows stems. Pending text is indexed in transactions of at most 1 MiB, and texts over
 8 MiB get no trigram index. `sources` are occurrences of a blob with label, session,
 worktree, agent and an immutable handle. Chunks are byte ranges of a blob. Search joins chunk, blob and a source in scope. A purge

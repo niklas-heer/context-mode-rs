@@ -131,7 +131,7 @@ Keep these in mind when both columns are filled:
 - **Isolation.** In our probe, code in the original's `ctx_execute` could read a file in the home directory, and a file that it wrote in the
   project stayed there. Its documentation describes a local subprocess in the project folder. Our specification asks for an OS sandbox
   and drops such changes (SB-1, SB-2). So our `ctx_execute` time pays for work that the original does not do.
-- **Indexing.** We store a result over 64 KiB first and index it when somebody reads it. The time until the hook returns is then not the whole
+- **Indexing.** We store a result over 16 KiB first and index it when somebody reads it. The time until the hook returns is then not the whole
   cost, so it must always be shown next to the time until search finds the text. For the original, the two times differ by
   less than 20 ms at p50, so its hook appears to finish nearly all of that work before it returns.
 - **Policy.** We run a policy program for each event and record its decision (PO-5).

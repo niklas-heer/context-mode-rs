@@ -253,9 +253,10 @@ impl Hits<'_> {
 }
 
 fn format_hit(hit: &Hit) -> String {
-    let place = hit
-        .source
-        .map_or_else(|| "journal".to_owned(), |s| format!("{s} @{}", hit.offset));
+    let place = hit.source.map_or_else(
+        || format!("#{}", hit.chunk.abs()),
+        |s| format!("{s} @{}", hit.offset),
+    );
     let label = line(&hit.label, LABEL_MAX);
     let title = line(&hit.title, LABEL_MAX);
     let title = if title.is_empty() || title == label {

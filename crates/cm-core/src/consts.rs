@@ -30,7 +30,7 @@ pub const SEARCH_HITS: usize = 5;
 /// Constant of reciprocal rank fusion.
 pub const RRF_K: u32 = 60;
 /// Larger hook payloads are stored at once and indexed by the next reader.
-pub const SYNC_INDEX_MAX: usize = 65_536;
+pub const SYNC_INDEX_MAX: usize = 16_384;
 /// Most text indexed in one write transaction.
 pub const INDEX_BATCH: usize = 1_048_576;
 /// Larger texts get no trigram index.

@@ -324,6 +324,10 @@ impl Store for SqliteStore {
         self.read_with(|conn| journal::of_session(conn, session))
     }
 
+    fn latest_event(&self, session: &SessionId, kind: EventKind, key: Option<&str>) -> Result<Option<Event>> {
+        self.read_with(|conn| journal::latest(conn, session, kind, key))
+    }
+
     fn search_events(
         &self,
         ctx: &RequestCtx,

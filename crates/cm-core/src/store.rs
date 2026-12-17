@@ -197,7 +197,7 @@ pub struct Filter {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hit {
-    /// Stable id for deduplication across queries.
+    /// Stable id for deduplication across queries. A journal row has its negative `seq`.
     pub chunk: i64,
     /// `None` for a journal row.
     pub source: Option<SourceId>,
