@@ -9,10 +9,18 @@ description = "HTTP fetch with address checks, and HTML to Markdown"
 
 [dependencies]
 cm-core.workspace = true
+base64 = "0.22"
+encoding_rs = "0.8"
+flate2 = "1"
+html5gum = { version = "0.9", default-features = false }
+httparse = "1"
+percent-encoding = "2"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "prefer-post-quantum"] }
+rustls-native-certs = "0.8"
+url = "2"
 
 [dev-dependencies]
-cm-core = { workspace = true, features = ["fakes"] }
-tempfile.workspace = true
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs"] }
 
 [lints]
 workspace = true
