@@ -34,10 +34,14 @@ express before it replies.
 ## Rules
 
 - A different `v` in `hello` gives `ok: false` and the version that is needed. The shim then does nothing for the session.
-- `cwd` and `session` belong to each message. One bridge can serve several sessions and projects.
+- A line that cannot be read gets `ok: false` with `id: null`. A `call` whose `id` is still running gets `ok: false` and does
+  not start.
+- The adapter decodes the whole event message (`name`, `cwd`, `session`, `payload`), not only the payload. If decoding or the
+  hook fails, the reply is `continue`.
+- `cwd` is an absolute path. `cwd` and `session` belong to each message. One bridge can serve several sessions and projects.
 - `cancel` has no reply of its own. The cancelled call gets its one reply.
 - At most 32 requests run at a time. Further ones wait in order. Events of one session are handled in order.
-- End of input stops running calls and ends the process within 2 s.
+- End of input ends the process within 2 s. Calls get half a second to finish. After that they are cancelled.
 - If the bridge dies, the shim fails open calls with a one-line error, lets events continue, and starts a new bridge at the next
   turn. It never sends a `call` a second time, because the first one may have run.
 - The shim gives an event 5 s. After that the host continues without us.
