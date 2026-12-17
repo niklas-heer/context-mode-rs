@@ -1,0 +1,22 @@
+[package]
+name = "cm-mcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "MCP server, the nine tools and the bridge for in-process agents"
+
+[dependencies]
+cm-core.workspace = true
+cm-session.workspace = true
+cm-fetch.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+cm-core = { workspace = true, features = ["fakes"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

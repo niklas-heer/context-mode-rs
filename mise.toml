@@ -1,0 +1,25 @@
+[tools]
+rust = { version = "1.100.1", components = "rustfmt,clippy" }
+"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.146"
+
+[tasks.check]
+description = "Everything that must pass before a commit"
+run = [
+  "cargo fmt --all -- --check",
+  "cargo clippy --workspace --all-targets -- -D warnings",
+  "cargo test --workspace",
+  "vrdx validate",
+]
+
+[tasks.build]
+run = "cargo build --release"
+
+[tasks.bench]
+description = "Hook and search latency, with the Node package as a black-box reference when available"
+run = "cargo run --release -p tests-e2e --bin bench"
+
+[tasks.clean-debug]
+run = "cargo clean --profile dev"
+
+[tasks.clean]
+run = "cargo clean"

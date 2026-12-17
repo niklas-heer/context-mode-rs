@@ -1,0 +1,21 @@
+[package]
+name = "cm-setup"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Setup, removal, doctor checks and JavaScript shims for each agent"
+
+[dependencies]
+cm-core.workspace = true
+cm-adapters.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+cm-core = { workspace = true, features = ["fakes"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

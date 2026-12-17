@@ -1,0 +1,29 @@
+[package]
+name = "cm-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The context-mode-rs binary"
+
+[[bin]]
+name = "context-mode-rs"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+cm-core.workspace = true
+cm-adapters.workspace = true
+cm-fetch.workspace = true
+cm-hook.workspace = true
+cm-mcp.workspace = true
+cm-policy.workspace = true
+cm-sandbox.workspace = true
+cm-session.workspace = true
+cm-setup.workspace = true
+cm-store.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,18 @@
+[package]
+name = "cm-fetch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "HTTP fetch with address checks, and HTML to Markdown"
+
+[dependencies]
+cm-core.workspace = true
+
+[dev-dependencies]
+cm-core = { workspace = true, features = ["fakes"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

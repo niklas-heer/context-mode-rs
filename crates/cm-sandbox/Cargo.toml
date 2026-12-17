@@ -1,0 +1,22 @@
+[package]
+name = "cm-sandbox"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Runs model-written code in an operating system sandbox"
+
+[dependencies]
+cm-core.workspace = true
+morrow.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+cm-core = { workspace = true, features = ["fakes"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,20 @@
+[package]
+name = "cm-hook"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Hook pipeline from event to reply"
+
+[dependencies]
+cm-core.workspace = true
+cm-session.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+cm-core = { workspace = true, features = ["fakes"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true
