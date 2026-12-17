@@ -10,12 +10,11 @@ description = "Setup, removal, doctor checks and JavaScript shims for each agent
 [dependencies]
 cm-core.workspace = true
 cm-adapters.workspace = true
+jsonc-parser = { version = "0.34", features = ["cst", "serde_json"] }
 serde.workspace = true
 serde_json.workspace = true
-
-[dev-dependencies]
-cm-core = { workspace = true, features = ["fakes"] }
 tempfile.workspace = true
+toml_edit = "0.25"
 
 [lints]
 workspace = true
