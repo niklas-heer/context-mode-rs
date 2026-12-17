@@ -88,7 +88,17 @@ fn entry_row(setup: &Setup, agent: AgentId, targets: &[Target]) -> Check {
     }
 }
 
-/// The entry that starts us. For an extension, an object with the program it names.
+/// The data directory that the entry in place names.
+pub(crate) fn home_of(targets: &[Target]) -> Option<String> {
+    let target = targets.first()?;
+    let text = files::read(&target.path).ok()??;
+    let entry = server_of(target, &text).ok()??;
+    let mut args = entry.get("args")?.as_array()?.iter().filter_map(Value::as_str);
+    args.find(|a| *a == "--home")?;
+    args.next().map(str::to_owned)
+}
+
+/// The entry that starts us. For an extension, an object with the program and the arguments it names.
 fn server_of(target: &Target, text: &str) -> Result<Option<Value>> {
     Ok(match &target.content {
         Content::Json(parts) => {
@@ -99,11 +109,16 @@ fn server_of(target: &Target, text: &str) -> Result<Option<Value>> {
             })
         }
         Content::Toml { table, .. } => toml::get(text, &[table, NAME])?,
-        Content::Text(_) => text
-            .lines()
-            .find_map(|l| l.strip_prefix("const PROGRAM = ")?.strip_suffix(';'))
-            .and_then(|p| serde_json::from_str::<Value>(p).ok())
-            .map(|program| serde_json::json!({"command": program})),
+        Content::Text(_) => {
+            let constant = |start: &str| {
+                let line = text
+                    .lines()
+                    .find_map(|l| l.strip_prefix(start)?.strip_suffix(';'));
+                line.and_then(|v| serde_json::from_str::<Value>(v).ok())
+            };
+            let args = constant("const ARGS = ").unwrap_or_default();
+            constant("const PROGRAM = ").map(|program| serde_json::json!({"command": program, "args": args}))
+        }
     })
 }
 

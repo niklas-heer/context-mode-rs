@@ -45,6 +45,11 @@ impl Originals {
         (found.written == sha256_hex(current.as_bytes())).then_some(found)
     }
 
+    /// The original of a file, whatever the file holds now.
+    pub fn any(&self, path: &Path) -> Option<&Original> {
+        self.0.get(path)
+    }
+
     pub fn set(&mut self, path: &Path, before: Option<&str>, written: &str) {
         let original = Original {
             before: before.map(str::to_owned),

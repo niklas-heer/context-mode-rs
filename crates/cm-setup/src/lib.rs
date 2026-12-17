@@ -15,13 +15,13 @@ mod tools;
 use std::path::{Path, PathBuf};
 
 use cm_core::adapter::Env;
-use cm_core::consts::NAME;
+use cm_core::consts::{HOME_ENV, NAME};
 use cm_core::error::Code;
 use cm_core::ops::{Change, Check};
 use cm_core::{AgentId, Error, Result};
 
 use crate::agents::{Content, Dirs, Target};
-use crate::originals::Originals;
+use crate::originals::{Original, Originals};
 
 pub struct Setup {
     pub env: Env,
@@ -135,13 +135,13 @@ impl Setup {
             let Some(before) = files::read(&target.path)? else {
                 continue;
             };
-            let rest = match without_ours(&target, &before)? {
+            let rest = match without_ours(&target, &before, &originals)? {
                 Rest::Untouched => continue,
                 Rest::Nothing => None,
                 Rest::Text(text) => Some(text),
             };
             files.extend(edited_copy(&target, Some(&before), &originals)?);
-            let original = originals.get(&target.path, &before);
+            let original = original_of(&target, &before, &originals);
             let after = original.map_or(rest, |o| o.before.clone());
             let summary = match (&original, &after) {
                 (_, None) => "delete",
@@ -163,10 +163,11 @@ impl Setup {
 
     /// Whether the agent has an entry of ours in a file that it does not share.
     pub fn is_set_up(&self, agent: AgentId) -> Result<bool> {
+        let originals = Originals::load(&self.home)?;
         for target in self.targets(agent)? {
             if target.shared_with.is_none()
                 && let Some(text) = files::read(&target.path)?
-                && without_ours(&target, &text)? != Rest::Untouched
+                && without_ours(&target, &text, &originals)? != Rest::Untouched
             {
                 return Ok(true);
             }
@@ -223,15 +224,27 @@ impl Setup {
         checks::run(self, agent)
     }
 
+    /// Entries that name a data directory keep it when the variable is not set now, so that an upgrade does not leave
+    /// the stored data behind (SU-9).
     fn targets(&self, agent: AgentId) -> Result<Vec<Target>> {
-        agents::targets(&self.env, &self.binary, agent)
+        let targets = agents::targets(&self.env, &self.binary, agent)?;
+        if self.env.var(HOME_ENV).is_some() {
+            return Ok(targets);
+        }
+        let Some(home) = checks::home_of(&targets) else {
+            return Ok(targets);
+        };
+        let mut env = self.env.clone();
+        env.vars.insert(HOME_ENV.to_owned(), home);
+        agents::targets(&env, &self.binary, agent)
     }
 }
 
 /// Keep the text that the file had without us, as long as it has entries of ours.
 fn remember(originals: &mut Originals, target: &Target, change: &FileChange) -> Result<()> {
     let written = match &change.after {
-        Some(after) if without_ours(target, after)? != Rest::Untouched => after,
+        // Only the text itself counts here, because a removal writes the user's own plugin back.
+        Some(after) if without_ours(target, after, &Originals::default())? != Rest::Untouched => after,
         _ => {
             originals.forget(&change.path);
             return Ok(());
@@ -239,9 +252,9 @@ fn remember(originals: &mut Originals, target: &Target, change: &FileChange) -> 
     };
     let without = match &change.before {
         None => None,
-        Some(before) => match originals.get(&change.path, before) {
+        Some(before) => match original_of(target, before, originals) {
             Some(original) => original.before.clone(),
-            None => match without_ours(target, before)? {
+            None => match without_ours(target, before, originals)? {
                 Rest::Untouched => Some(before.clone()),
                 Rest::Nothing => None,
                 Rest::Text(text) => Some(text),
@@ -252,10 +265,24 @@ fn remember(originals: &mut Originals, target: &Target, change: &FileChange) -> 
     Ok(())
 }
 
+/// What the file held before us. A plugin file is ours as a whole, so that holds also after an edit of it. The edited
+/// text goes into its own copy.
+fn original_of<'a>(target: &Target, text: &str, originals: &'a Originals) -> Option<&'a Original> {
+    match &target.content {
+        Content::Text(_) => originals.any(&target.path),
+        _ => originals.get(&target.path, text),
+    }
+}
+
+/// Whether a plugin file comes from us. An edit may have changed its first line.
+fn is_our_plugin(target: &Target, text: &str, originals: &Originals) -> bool {
+    text.starts_with(shims::HEADER) || originals.any(&target.path).is_some()
+}
+
 /// A plugin file is ours as a whole, so an edit by the user would go with it. Keep such a file under a name that no
 /// agent loads.
 fn edited_copy(target: &Target, text: Option<&str>, originals: &Originals) -> Result<Option<FileChange>> {
-    let Some(text) = text.filter(|t| t.starts_with(shims::HEADER)) else {
+    let Some(text) = text.filter(|t| is_our_plugin(target, t, originals)) else {
         return Ok(None);
     };
     let unchanged = match &target.content {
@@ -313,11 +340,11 @@ enum Rest {
     Text(String),
 }
 
-fn without_ours(target: &Target, text: &str) -> Result<Rest> {
+fn without_ours(target: &Target, text: &str, originals: &Originals) -> Result<Rest> {
     let rest = match &target.content {
         Content::Json(parts) => json::remove(text, parts),
         Content::Toml { table, .. } => toml::remove(text, table, NAME),
-        Content::Text(_) if text.starts_with(shims::HEADER) => return Ok(Rest::Nothing),
+        Content::Text(_) if is_our_plugin(target, text, originals) => return Ok(Rest::Nothing),
         Content::Text(_) => return Ok(Rest::Untouched),
     }
     .map_err(|e| in_file(&target.path, &e))?;

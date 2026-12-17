@@ -6,7 +6,7 @@ use std::sync::{Arc, LazyLock};
 use cm_core::adapter::Env;
 use cm_core::agent::AgentProfile;
 use cm_core::config::Config;
-use cm_core::consts::NAME;
+use cm_core::consts::{HOME_ENV, NAME};
 use cm_core::context::now_ms;
 use cm_core::event::{Route, ToolCall, ToolOutcome};
 use cm_core::exec::{ApprovedExec, ExecRequest, Runner};
@@ -67,7 +67,11 @@ impl App {
         home: Option<PathBuf>,
         rules: impl Fn(&Env, &RequestCtx) -> Result<Vec<cm_core::policy::UserRule>> + Send + Sync + 'static,
     ) -> Result<Self> {
-        let env = Env::from_process()?;
+        let mut env = Env::from_process()?;
+        // `ctx_upgrade` writes the entries again, and they have to name the same directory.
+        if let Some(home) = home.as_deref().and_then(Path::to_str) {
+            env.vars.insert(HOME_ENV.to_owned(), home.to_owned());
+        }
         let home = home.map_or_else(data_home, absolute)?;
         let binary = std::env::current_exe()
             .map_err(|e| Error::internal(format!("the path of {NAME} is not known: {e}")))?;

@@ -139,6 +139,29 @@ fn an_edited_plugin_is_kept_as_a_copy() {
 }
 
 #[test]
+fn no_edit_of_a_plugin_is_lost() {
+    // SU-2
+    let file = ".config/opencode/plugins/context-mode-rs.js";
+    let home = Home::new();
+    home.write(file, "// the user's own file\n");
+    home.install(AgentId::OpenCode);
+    let ours = home.read(file);
+    // A comment in front of our first line.
+    let first = format!("// first edit\n{ours}");
+    home.write(file, &first);
+    assert!(home.setup.is_set_up(AgentId::OpenCode).unwrap());
+    home.install(AgentId::OpenCode);
+    assert_eq!(home.read(file), ours);
+    let second = format!("{ours}// second edit\n");
+    home.write(file, &second);
+    home.remove(AgentId::OpenCode);
+    assert_eq!(home.read(&format!("{file}.edited")), first);
+    assert_eq!(home.read(&format!("{file}.edited-2")), second);
+    assert_eq!(home.read(file), "// the user's own file\n");
+    assert!(!home.setup.is_set_up(AgentId::OpenCode).unwrap());
+}
+
+#[test]
 fn toml_comments_and_other_servers_survive() {
     // SU-3
     let home = Home::new();
@@ -429,8 +452,34 @@ fn variables_move_the_files() {
             "x/hooks.json"
         ]
     );
-    // Codex does not pass the variable on by itself.
-    assert!(home.read("x/config.toml").contains("CONTEXT_MODE_RS_HOME = "));
+}
+
+#[test]
+fn entries_keep_the_data_directory_they_name() {
+    // SU-9
+    for agent in AgentId::ALL {
+        let mut home = Home::new();
+        let before = home.files();
+        let [first, second] = ["data-one \"x\"", "data-two"].map(|d| home.path.join(d).display().to_string());
+        for dir in [&first, &second] {
+            let vars = &mut home.setup.env.vars;
+            vars.insert("CONTEXT_MODE_RS_HOME".to_owned(), dir.clone());
+            home.install(agent);
+        }
+        let files = home.files();
+        for (name, text) in &files {
+            let text = String::from_utf8_lossy(text);
+            assert!(!text.contains("data-one"), "{agent}: {}: {text}", name.display());
+            // OMP's list of servers names no program.
+            let names_us = text.contains("--agent");
+            assert_eq!(text.contains(&second), names_us, "{agent}: {}", name.display());
+        }
+        // An upgrade from a shell without the variable.
+        home.setup.env.vars.remove("CONTEXT_MODE_RS_HOME");
+        assert!(home.setup.plan(agent).unwrap().files.is_empty(), "{agent}");
+        home.remove(agent);
+        assert_eq!(home.files(), before, "{agent}");
+    }
 }
 
 #[test]

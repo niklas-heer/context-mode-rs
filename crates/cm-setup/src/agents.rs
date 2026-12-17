@@ -310,14 +310,18 @@ impl Maker<'_> {
         if self.agent == AgentId::VsCode {
             args.extend(["--workspace", "${workspaceFolder}"]);
         }
+        // Some agents start MCP servers with a short list of variables. The server would then use another store than
+        // the hooks.
+        args.extend(
+            self.env
+                .var(HOME_ENV)
+                .into_iter()
+                .flat_map(|home| ["--home", home]),
+        );
         let fixed = json!({"command": self.program, "args": args});
         let mut entry = Entry::new(json!({}), defaults);
         entry.fixed.extend(kind.map(|k| ("type".to_owned(), json!(k))));
         entry.fixed.extend(Entry::new(fixed, json!({})).fixed);
-        // Some agents start MCP servers with a short list of variables. The hooks would then use another store.
-        if let Some(home) = self.env.var(HOME_ENV) {
-            entry.defaults.insert("env".to_owned(), json!({HOME_ENV: home}));
-        }
         entry
     }
 
