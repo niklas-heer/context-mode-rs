@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use cm_core::consts::{CAPTURE_MAX, INDEX_BATCH};
 use cm_core::error::Code;
 use cm_core::event::{ToolCall, ToolKind};
+use cm_core::files::open_resolved;
 use cm_core::policy::GateVerdict;
 use cm_core::store::{EventKind, Format, NewEvent, NewSource, Origin, StoredSource, WriteBatch};
 use cm_core::{Error, Result};
@@ -41,7 +42,7 @@ pub fn run(call: &Call<'_>, args: &Args<'_>) -> Result<ToolReply> {
     let path = args
         .filled("path")?
         .ok_or_else(|| Error::invalid("`path` is empty"))?;
-    let real = call.ctx.project.contain(Path::new(path))?;
+    let real = resolve(call, path)?;
     if real.is_dir() {
         return folder(call, &real, label.as_deref());
     }
@@ -68,6 +69,18 @@ pub(super) fn allow(call: &Call<'_>, tool: &ToolCall) -> Result<()> {
             format!("{reason}. Use your own tool {}, which can ask", tool.host_name),
         )),
     }
+}
+
+/// The real path of a file or directory of the project. A rule may name a link or what is behind it, so the link is
+/// checked here, and the caller checks the rest.
+pub(super) fn resolve(call: &Call<'_>, path: &str) -> Result<PathBuf> {
+    let project = &call.ctx.project;
+    let real = project.contain(Path::new(path))?;
+    let named = project.cwd.join(path);
+    if named != real {
+        allow(call, &read_call(call, &named))?;
+    }
+    Ok(real)
 }
 
 pub(super) fn read_call(call: &Call<'_>, path: &Path) -> ToolCall {
@@ -362,23 +375,10 @@ fn relative(root: &Path, path: &Path) -> String {
 
 /// Read a file whose path was already resolved. A link that appeared there since is not followed.
 fn read_file(path: &Path) -> Result<Vec<u8>> {
-    let mut options = std::fs::OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use rustix::fs::OFlags;
-        use std::os::unix::fs::OpenOptionsExt as _;
-        // Without NONBLOCK, a pipe in place of the file would wait for a writer.
-        let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
-        options.custom_flags(flags.bits().cast_signed());
-    }
-    let file = options.open(path)?;
-    if !file.metadata()?.is_file() {
-        return Err(Error::invalid(format!(
-            "{} is not a regular file",
-            path.display()
-        )));
-    }
+    let file = open_resolved(path).map_err(|e| match e.kind() {
+        std::io::ErrorKind::InvalidInput => Error::invalid(format!("{} cannot be read: {e}", path.display())),
+        _ => e.into(),
+    })?;
     let mut bytes = Vec::new();
     file.take(CAPTURE_MAX as u64 + 1).read_to_end(&mut bytes)?;
     if bytes.len() > CAPTURE_MAX {

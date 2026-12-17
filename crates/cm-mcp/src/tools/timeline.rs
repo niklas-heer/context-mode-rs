@@ -5,7 +5,7 @@ use std::io::Read as _;
 use std::path::Path;
 
 use cm_core::consts::OUTPUT_CAP;
-use cm_core::files::open_regular;
+use cm_core::files::open_resolved;
 use cm_core::store::{Cursor, EventKind, Filter, Scope, Store, TimelineRow};
 use cm_core::{Error, Result};
 use serde_json::{Map, Value, json};
@@ -210,17 +210,16 @@ fn memory_rows(call: &Call<'_>, words: &[&str]) -> Vec<TimelineRow> {
 /// `None` for a file that cannot be read, must not be read or does not match. A file of the project may be a link that a
 /// repository brings, so it has to lead to a file of the project. The user's own directories are trusted.
 fn memory_row(call: &Call<'_>, path: &Path, rank: i64, words: &[&str]) -> Option<TimelineRow> {
-    let project = &call.ctx.project;
     // A rule may name the link or the file behind it.
     allow(call, &read_call(call, path)).ok()?;
-    let real = path.canonicalize().ok()?;
-    allow(call, &read_call(call, &real)).ok()?;
-    let path = &if path.starts_with(&project.worktree) {
+    let project = &call.ctx.project;
+    let real = if path.starts_with(&project.worktree) {
         project.contain(path).ok()?
     } else {
-        path.to_path_buf()
+        path.canonicalize().ok()?
     };
-    let file = open_regular(&real).ok()?;
+    allow(call, &read_call(call, &real)).ok()?;
+    let file = open_resolved(&real).ok()?;
     let at = file
         .metadata()
         .ok()?

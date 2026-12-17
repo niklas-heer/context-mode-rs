@@ -30,6 +30,40 @@ pub fn open_regular(path: &Path) -> io::Result<File> {
     }
 }
 
+/// Open a regular file whose path was resolved and checked before. An error when a link in any part of the path leads
+/// somewhere else by now.
+pub fn open_resolved(path: &Path) -> io::Result<File> {
+    let file = open_regular(path)?;
+    if is_at(&file, path)? {
+        Ok(file)
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "it changed while it was opened",
+        ))
+    }
+}
+
+/// The kernel knows the path of an open file.
+#[cfg(target_os = "linux")]
+fn is_at(file: &File, path: &Path) -> io::Result<bool> {
+    use std::os::fd::AsRawFd as _;
+    let link = format!("/proc/self/fd/{}", file.as_raw_fd());
+    Ok(std::fs::read_link(link)? == path)
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+fn is_at(file: &File, path: &Path) -> io::Result<bool> {
+    use std::os::unix::fs::MetadataExt as _;
+    let (open, named) = (file.metadata()?, path.symlink_metadata()?);
+    Ok(path.canonicalize()? == path && (open.dev(), open.ino()) == (named.dev(), named.ino()))
+}
+
+#[cfg(not(unix))]
+fn is_at(_: &File, path: &Path) -> io::Result<bool> {
+    Ok(path.canonicalize()? == path)
+}
+
 /// The text of a small regular file.
 pub fn read_text(path: &Path) -> io::Result<String> {
     let mut text = String::new();
@@ -46,6 +80,23 @@ pub fn read_text(path: &Path) -> io::Result<String> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    /// Between the check of a path and the reading of the file, a program may put a link in its place.
+    #[test]
+    fn a_checked_path_must_still_lead_to_the_same_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        for name in ["allowed", "private"] {
+            std::fs::create_dir(root.join(name)).unwrap();
+            std::fs::write(root.join(name).join("file"), name).unwrap();
+        }
+        let checked = root.join("allowed/file");
+        assert!(open_resolved(&checked).is_ok());
+        std::fs::rename(root.join("allowed"), root.join("moved")).unwrap();
+        std::os::unix::fs::symlink(root.join("private"), root.join("allowed")).unwrap();
+        assert!(open_regular(&checked).is_ok());
+        assert!(open_resolved(&checked).is_err());
+    }
 
     /// A checkout could make every hook of the project wait for ever.
     #[test]

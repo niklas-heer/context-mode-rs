@@ -1,6 +1,5 @@
 //! `ctx_execute`, and the parts of a run that `ctx_batch` shares.
 
-use std::path::Path;
 use std::time::Duration;
 
 use cm_core::consts::{CAPTURE_MAX, EXEC_TIMEOUT_MS, OUTPUT_CAP, REPLACE_TRIGGER};
@@ -12,6 +11,7 @@ use cm_core::text::{prefix, suffix};
 use cm_core::{CancelToken, Error, RequestCtx, Result};
 use serde_json::json;
 
+use super::index::resolve;
 use super::{Call, LABEL_MAX, usage};
 use crate::ToolReply;
 use crate::args::Args;
@@ -145,10 +145,7 @@ fn parse<'a>(call: &Call<'_>, args: &Args<'a>) -> Result<Request<'a>> {
     let exec = ExecRequest {
         language,
         code: code.to_owned(),
-        file: args
-            .filled("file")?
-            .map(|f| call.ctx.project.contain(Path::new(f)))
-            .transpose()?,
+        file: args.filled("file")?.map(|f| resolve(call, f)).transpose()?,
         source: None,
         timeout: Duration::from_millis(timeout),
         network: args.flag("network")?,
