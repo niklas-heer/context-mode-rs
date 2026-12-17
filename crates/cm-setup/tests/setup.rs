@@ -116,6 +116,29 @@ fn the_original_survives_an_edit_and_an_upgrade() {
 }
 
 #[test]
+fn an_edited_plugin_is_kept_as_a_copy() {
+    // SU-2
+    let file = ".config/opencode/plugins/context-mode-rs.js";
+    for upgrade in [true, false] {
+        let home = Home::new();
+        home.install(AgentId::OpenCode);
+        let edited = format!("{}// mine\n", home.read(file));
+        home.write(file, &edited);
+        if upgrade {
+            home.install(AgentId::OpenCode);
+            assert!(!home.read(file).contains("// mine"));
+        } else {
+            home.remove(AgentId::OpenCode);
+            assert!(!home.path.join(file).exists());
+        }
+        assert_eq!(home.read(&format!("{file}.edited")), edited);
+        home.install(AgentId::OpenCode);
+        home.remove(AgentId::OpenCode);
+        assert!(!home.path.join(format!("{file}.edited-2")).exists());
+    }
+}
+
+#[test]
 fn toml_comments_and_other_servers_survive() {
     // SU-3
     let home = Home::new();

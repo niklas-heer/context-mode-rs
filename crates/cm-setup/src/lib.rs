@@ -95,11 +95,13 @@ impl Setup {
 
     /// What `setup` would change. Fails on a file that does not parse. Writes nothing.
     pub fn plan(&self, agent: AgentId) -> Result<Plan> {
+        let originals = Originals::load(&self.home)?;
         let mut files = Vec::new();
         for target in self.targets(agent)? {
             let before = files::read(&target.path)?;
             let after = with_ours(&target, before.as_deref())?;
             if before.as_deref() != Some(&after) {
+                files.extend(edited_copy(&target, before.as_deref(), &originals)?);
                 let summary = if before.is_none() { "create" } else { "update" };
                 files.push(FileChange {
                     path: target.path,
@@ -138,6 +140,7 @@ impl Setup {
                 Rest::Nothing => None,
                 Rest::Text(text) => Some(text),
             };
+            files.extend(edited_copy(&target, Some(&before), &originals)?);
             let original = originals.get(&target.path, &before);
             let after = original.map_or(rest, |o| o.before.clone());
             let summary = match (&original, &after) {
@@ -247,6 +250,46 @@ fn remember(originals: &mut Originals, target: &Target, change: &FileChange) -> 
     };
     originals.set(&change.path, without.as_deref(), written);
     Ok(())
+}
+
+/// A plugin file is ours as a whole, so an edit by the user would go with it. Keep such a file under a name that no
+/// agent loads.
+fn edited_copy(target: &Target, text: Option<&str>, originals: &Originals) -> Result<Option<FileChange>> {
+    let Some(text) = text.filter(|t| t.starts_with(shims::HEADER)) else {
+        return Ok(None);
+    };
+    let unchanged = match &target.content {
+        Content::Text(ours) => text == ours || originals.get(&target.path, text).is_some(),
+        _ => true,
+    };
+    if unchanged {
+        return Ok(None);
+    }
+    for number in 1..100 {
+        let mut name = target.path.clone().into_os_string();
+        name.push(if number == 1 {
+            ".edited".to_owned()
+        } else {
+            format!(".edited-{number}")
+        });
+        let path = PathBuf::from(name);
+        match files::read(&path)? {
+            Some(kept) if kept == text => return Ok(None),
+            Some(_) => {}
+            None => {
+                return Ok(Some(FileChange {
+                    path,
+                    before: None,
+                    after: Some(text.to_owned()),
+                    summary: "keep a copy of your edited plugin".to_owned(),
+                }));
+            }
+        }
+    }
+    Err(Error::invalid(format!(
+        "{} has too many `.edited` copies. Delete the old ones",
+        target.path.display()
+    )))
 }
 
 /// The file with our entries in place.
