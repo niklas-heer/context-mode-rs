@@ -2,7 +2,7 @@
 
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tests_e2e::doctor::{self, Status};
@@ -453,7 +453,12 @@ fn there_is_no_network_unless_the_user_allows_it() {
     world.config("[sandbox]\nallow_network = true\n");
     let mut server = Mcp::start(&world, AGENT);
     server.call("ctx_execute", asked).ok().has("CONNECTED");
-    assert!(web.requests().iter().any(|r| r.target == "/from-sandbox"));
+    // The client does not wait for an answer, so it can end before the web server has read its request.
+    let until = Instant::now() + Duration::from_secs(5);
+    while !web.requests().iter().any(|r| r.target == "/from-sandbox") {
+        assert!(Instant::now() < until, "the request never arrived");
+        std::thread::sleep(Duration::from_millis(5));
+    }
     python(&mut server, &code).lacks("CONNECTED");
 }
 
@@ -750,7 +755,10 @@ fn morrow_runs_in_process() {
         replies.iter().map(Reply::text).collect::<Vec<_>>()
     );
     let endless = "pub fn main() -> String { let mut n = 1\n while n > 0 { n = n % 7 + 1 }\n \"never\" }";
-    let reply = server.call("ctx_execute", json!({"language": "morrow", "code": endless}));
+    let reply = server.call(
+        "ctx_execute",
+        json!({"language": "morrow", "code": endless, "timeoutMs": 1500}),
+    );
     assert!(
         reply.is_error && !reply.text().contains("never\n"),
         "{}",

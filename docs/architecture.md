@@ -36,6 +36,10 @@ The finished store, from opening the file to the commit: 16 KiB stored and index
    `__sandbox-init`, which applies rlimits, Landlock and seccomp through safe crates and then executes the interpreter. No
    `unsafe`, no `pre_exec`. Without bubblewrap the same helper gives the `landlock` tier.
    Memory and process limits use a transient cgroup scope when systemd offers one, and rlimits otherwise.
+   Of the 28 ms that a run of `true` takes, about 17 ms are the scope: the kernel waits for an RCU grace period when a process
+   moves into another cgroup. Bubblewrap takes 6 ms and our helper 3 ms. The overlay that catches changes lies on the disk of
+   the data directory, and the kernel syncs that file system when a run ends. While other programs write gigabytes, a run took
+   60 to 200 ms. Memory instead of the disk would avoid this, but a large build would then use up the memory limit of the run.
 7. **Shims are dumb.** Pi, OMP and OpenCode load JavaScript in process. The shim forwards events and tool calls to one
    `context-mode-rs bridge` child as JSON lines. All decisions stay in the binary.
 

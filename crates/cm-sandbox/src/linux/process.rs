@@ -161,11 +161,13 @@ fn pump(
         wait(running, &pidfd, ready && !pending.is_empty(), deadline)?;
         if ready {
             feed(&mut running.stdin, &mut pending, running.supervised);
-        } else if out.1.starts_with(HELLO.as_bytes()) {
-            running.first = Some(only_child(&running.child)?);
         }
         fill(&mut running.stdout, &mut out.0, out.1.len())?;
         fill(&mut running.stderr, &mut out.1, out.0.len())?;
+        // Looked for right after reading. The helper says nothing more before it has its input.
+        if !ready && out.1.starts_with(HELLO.as_bytes()) {
+            running.first = Some(only_child(&running.child)?);
+        }
     }
 }
 
