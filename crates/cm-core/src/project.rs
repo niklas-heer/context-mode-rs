@@ -37,18 +37,7 @@ impl Project {
             )
         })?;
         for dir in cwd.ancestors() {
-            let dot_git = dir.join(".git");
-            let Ok(meta) = dot_git.symlink_metadata() else {
-                continue;
-            };
-            let common = if meta.is_dir() {
-                is_git_dir(&dot_git).then(|| dot_git.clone())
-            } else if meta.is_file() {
-                linked_common_dir(&dot_git, dir)
-            } else {
-                None
-            };
-            if let Some(common) = common {
+            if let Some(common) = common_dir(dir) {
                 return Ok(Self {
                     key: key_of(&common),
                     worktree: dir.to_path_buf(),
@@ -162,6 +151,24 @@ fn key_of(path: &Path) -> String {
     let mut hash = sha256_hex(path.as_os_str().as_encoded_bytes());
     hash.truncate(24);
     hash
+}
+
+/// Whether `dir` is the root of a checkout. An empty `.git` directory is none: some sandboxes leave one behind.
+pub fn is_checkout(dir: &Path) -> bool {
+    common_dir(dir).is_some()
+}
+
+/// The git common directory, when `dir` is the root of a checkout.
+fn common_dir(dir: &Path) -> Option<PathBuf> {
+    let dot_git = dir.join(".git");
+    let meta = dot_git.symlink_metadata().ok()?;
+    if meta.is_dir() {
+        is_git_dir(&dot_git).then_some(dot_git)
+    } else if meta.is_file() {
+        linked_common_dir(&dot_git, dir)
+    } else {
+        None
+    }
 }
 
 fn is_git_dir(dir: &Path) -> bool {

@@ -1,23 +1,39 @@
 //! Reading small files that a repository may have put there.
 
+use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::Path;
 
 /// Far above any settings file.
 const MOST: u64 = 4 * 1_048_576;
 
-/// The text of a regular file. A named pipe or a device would block or never end, and a hook must do neither.
-pub fn read_text(path: &Path) -> io::Result<String> {
-    if !std::fs::metadata(path)?.is_file() {
-        return Err(io::Error::new(
+/// Open a regular file, and nothing else. A named pipe or a device would block or never end, and a hook must do neither.
+///
+/// The check is on the open file, because the name could lead somewhere else a moment later.
+pub fn open_regular(path: &Path) -> io::Result<File> {
+    let mut options = File::options();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        // Without this flag, opening a pipe waits for a writer.
+        options.custom_flags(libc::O_NONBLOCK);
+    }
+    let file = options.open(path)?;
+    if file.metadata()?.is_file() {
+        Ok(file)
+    } else {
+        Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "it is not a regular file",
-        ));
+        ))
     }
+}
+
+/// The text of a small regular file.
+pub fn read_text(path: &Path) -> io::Result<String> {
     let mut text = String::new();
-    std::fs::File::open(path)?
-        .take(MOST + 1)
-        .read_to_string(&mut text)?;
+    open_regular(path)?.take(MOST + 1).read_to_string(&mut text)?;
     if text.len() as u64 > MOST {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
