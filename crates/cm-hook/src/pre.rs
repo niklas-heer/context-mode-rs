@@ -51,7 +51,12 @@ impl Hook<'_> {
     }
 
     /// Remember the options, so that the next prompt can be recognised as the answer (HK-10).
+    ///
+    /// The next prompt answers the main thread and not a subagent.
     fn ask_user(&self, call: ToolCall) -> Result<HookEffects> {
+        if self.event.subagent.is_some() {
+            return Ok(HookEffects::default());
+        }
         let clean = HookEvent {
             payload: Payload::PreTool { call },
             ..self.event.clone()

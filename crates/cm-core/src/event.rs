@@ -117,7 +117,10 @@ pub struct ToolOutcome {
 /// Where an agent keeps the whole output of a command whose text it shortened.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cut {
-    pub file: PathBuf,
+    /// `None` when the file is not where the agent keeps such files. Its name then proves nothing.
+    pub file: Option<PathBuf>,
+    /// Bytes in the file.
+    pub size: Option<u64>,
     /// Bytes at the start of the text that the file replaces.
     pub shown: usize,
 }

@@ -168,6 +168,8 @@ impl World {
             .current_dir(dir)
             .args(["-c", "user.name=T", "-c", "user.email=t@example.test"])
             .args(["-c", "init.defaultBranch=main", "-c", "commit.gpgsign=false"])
+            // A commit starts it in the background, where it creates and removes files.
+            .args(["-c", "maintenance.auto=false"])
             .args(args);
         proc::run(command, b"").ok()
     }

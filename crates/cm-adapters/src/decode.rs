@@ -7,6 +7,7 @@ use cm_core::agent::AgentProfile;
 use cm_core::context::SessionId;
 use cm_core::error::Code;
 use cm_core::event::{HookEvent, Payload, StartSource, Subagent, ToolCall, ToolKind};
+use cm_core::project::is_checkout;
 use cm_core::{AgentId, Error, Result};
 use serde_json::Value;
 
@@ -38,8 +39,12 @@ pub(crate) fn decode(agent: &AgentProfile, raw: &Value, env: &Env) -> Result<Opt
         Kind::PostTool => {
             let call = call();
             let mut result = outcome::outcome(&wire, &call.kind, outcome::exit_code_of(agent.id));
-            if agent.id == AgentId::Codex && matches!(call.kind, ToolKind::Shell { .. }) {
-                codex::complete(raw, &mut result);
+            if let ToolKind::Shell { .. } = call.kind {
+                match agent.id {
+                    AgentId::ClaudeCode => result.cut = outcome::cut(raw, &result.raw),
+                    AgentId::Codex => codex::complete(raw, &mut result),
+                    _ => {}
+                }
             }
             Payload::PostTool { call, result }
         }
@@ -72,7 +77,7 @@ fn event_cwd(agent: &AgentProfile, cwd: &str, env: &Env) -> Result<PathBuf> {
         .and_then(|name| env.var(name))
         .map(Path::new);
     let project = project.filter(|p| cwd.starts_with(p) && *p != cwd);
-    let in_git = || cwd.ancestors().any(|dir| dir.join(".git").exists());
+    let in_git = || cwd.ancestors().any(is_checkout);
     Ok(project.filter(|_| !in_git()).unwrap_or(cwd).to_path_buf())
 }
 

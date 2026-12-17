@@ -593,6 +593,33 @@ fn the_timeline_includes_the_agents_memory_files() {
     assert!(text.contains("Lieblingsstadt: Zürich"), "{text}");
 }
 
+// SE-7: a rule may name the link or the file behind it
+#[test]
+fn the_rules_of_the_user_hold_for_memory_files_behind_links() {
+    let world = World::new();
+    let slug = world.project.to_str().unwrap().replace(['/', '.'], "-");
+    let dir = format!(".claude/projects/{slug}/memory");
+    world.home_file(&format!("{dir}/own.md"), "# The open note\n");
+    for name in ["by-link", "by-target"] {
+        let real = world.home_file(&format!("notes/{name}.md"), format!("# The note {name}\n"));
+        std::os::unix::fs::symlink(real, world.home.join(&dir).join(format!("{name}.md"))).unwrap();
+    }
+    let timeline = || {
+        let mut server = Mcp::start(&world, AGENT);
+        ask(&mut server, json!({"queries": ["note"], "sort": "timeline"}))
+    };
+    assert_eq!(timeline().matches("# The note").count(), 2);
+    let rules = json!({"permissions": {"deny": [
+        format!("Read(~/{dir}/by-link.md)"), "Read(~/notes/by-target.md)",
+    ]}});
+    world.home_file(".claude/settings.json", rules.to_string());
+    let text = timeline();
+    assert!(
+        text.contains("The open note") && !text.contains("The note"),
+        "{text}"
+    );
+}
+
 // SE-8
 #[test]
 fn paging_arguments_belong_to_their_order() {

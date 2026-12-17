@@ -3,11 +3,11 @@
 //!
 //! The transcript is no public format. Without a line that fits, the event stays as it is.
 
-use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
 
 use cm_core::event::ToolOutcome;
+use cm_core::files::open_regular;
 use serde_json::Value;
 
 /// The line is one of the last ones. One with a long output needs a second look.
@@ -38,11 +38,9 @@ pub(crate) fn complete(event: &Value, outcome: &mut ToolOutcome) {
 
 /// The record of a finished command in the last `max` bytes.
 fn finished(transcript: &Path, call: &str, max: u64) -> Option<Value> {
-    let about = std::fs::metadata(transcript)
-        .ok()
-        .filter(std::fs::Metadata::is_file)?;
-    let mut file = File::open(transcript).ok()?;
-    file.seek(SeekFrom::Start(about.len().saturating_sub(max))).ok()?;
+    let mut file = open_regular(transcript).ok()?;
+    let size = file.metadata().ok()?.len();
+    file.seek(SeekFrom::Start(size.saturating_sub(max))).ok()?;
     let mut tail = Vec::new();
     file.take(max).read_to_end(&mut tail).ok()?;
     tail.rsplit(|b| *b == b'\n')

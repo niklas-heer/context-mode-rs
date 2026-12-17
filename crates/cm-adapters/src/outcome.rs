@@ -3,6 +3,8 @@
 //! Both directions walk the same places in the same order, so a replacement lands where the text came from and every
 //! other field of the result stays.
 
+use std::path::{Component, Path};
+
 use cm_core::AgentId;
 use cm_core::event::{Cut, ToolKind, ToolOutcome};
 use serde_json::{Value, json};
@@ -79,25 +81,34 @@ pub(crate) fn outcome(wire: &Wire<'_>, kind: &ToolKind, code: ExitCode) -> ToolO
         text,
         text_only,
         exit_code,
-        cut: cut(&raw, kind),
+        cut: None,
         raw,
     }
 }
 
-/// Claude Code gives its hook the first 30,000 characters of a longer output and names the file with all of it. Only its
-/// own shell tool counts, so that an MCP server cannot name a file.
-fn cut(raw: &Value, kind: &ToolKind) -> Option<Cut> {
-    let ToolKind::Shell { .. } = kind else {
-        return None;
-    };
+/// Claude Code gives its hook the first 30,000 characters of a longer output and names the file with all of it. Only for
+/// results of its own shell tool, so that no other tool can name a file.
+///
+/// The file is in `tool-results`, below the directory of the session's transcript.
+pub(crate) fn cut(event: &Value, result: &Value) -> Option<Cut> {
+    let file = Path::new(result.get(WHOLE_FILE)?.as_str()?);
+    let transcript = event.get("transcript_path").and_then(Value::as_str);
+    let expected = transcript.and_then(|t| Path::new(t).parent()).is_some_and(|dir| {
+        dir.is_absolute()
+            && file.starts_with(dir)
+            && file.parent().is_some_and(|d| d.ends_with("tool-results"))
+            && !file.components().any(|c| c == Component::ParentDir)
+    });
     Some(Cut {
-        file: raw.get(WHOLE_FILE)?.as_str()?.into(),
-        shown: raw.get("stdout")?.as_str()?.len(),
+        file: expected.then(|| file.to_path_buf()),
+        size: result.get(WHOLE_SIZE).and_then(Value::as_u64),
+        shown: result.get("stdout")?.as_str()?.len(),
     })
 }
 
 const FAILURE: &str = "failure";
 const WHOLE_FILE: &str = "persistedOutputPath";
+const WHOLE_SIZE: &str = "persistedOutputSize";
 
 /// Whether the agent reported this result through its event for failed tools.
 pub(crate) fn from_failure_event(result: &ToolOutcome) -> bool {
@@ -204,7 +215,7 @@ fn put(value: &mut Value, text: &str) {
         }
         // With these, Claude Code shows its own note about a file and only the start of our text.
         fields.remove(WHOLE_FILE);
-        fields.remove("persistedOutputSize");
+        fields.remove(WHOLE_SIZE);
         return;
     }
     if let Some(key) = TEXT_KEYS

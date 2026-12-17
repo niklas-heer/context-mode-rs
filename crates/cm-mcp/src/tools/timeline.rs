@@ -5,6 +5,7 @@ use std::io::Read as _;
 use std::path::Path;
 
 use cm_core::consts::OUTPUT_CAP;
+use cm_core::files::open_regular;
 use cm_core::store::{Cursor, EventKind, Filter, Scope, Store, TimelineRow};
 use cm_core::{Error, Result};
 use serde_json::{Map, Value, json};
@@ -210,20 +211,25 @@ fn memory_rows(call: &Call<'_>, words: &[&str]) -> Vec<TimelineRow> {
 /// repository brings, so it has to lead to a file of the project. The user's own directories are trusted.
 fn memory_row(call: &Call<'_>, path: &Path, rank: i64, words: &[&str]) -> Option<TimelineRow> {
     let project = &call.ctx.project;
+    // A rule may name the link or the file behind it.
+    allow(call, &read_call(call, path)).ok()?;
+    let real = path.canonicalize().ok()?;
+    allow(call, &read_call(call, &real)).ok()?;
     let path = &if path.starts_with(&project.worktree) {
         project.contain(path).ok()?
     } else {
         path.to_path_buf()
     };
-    allow(call, &read_call(call, path)).ok()?;
-    let meta = path.metadata().ok().filter(std::fs::Metadata::is_file)?;
-    let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
+    let file = open_regular(&real).ok()?;
+    let at = file
+        .metadata()
         .ok()?
-        .take(MEMORY_MAX)
-        .read_to_end(&mut bytes)
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
         .ok()?;
+    let mut bytes = Vec::new();
+    file.take(MEMORY_MAX).read_to_end(&mut bytes).ok()?;
     let text = call.redact(&String::from_utf8_lossy(&bytes));
     let words: Vec<String> = words
         .iter()

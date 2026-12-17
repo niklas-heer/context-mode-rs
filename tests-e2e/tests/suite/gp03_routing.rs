@@ -625,13 +625,15 @@ fn a_large_result_is_stored_and_replaced_where_the_agent_allows_it() {
 #[test]
 fn output_that_claude_code_cut_is_stored_whole() {
     let world = World::new();
-    let whole = format!("{}error: the last line\n", text::log(60_000));
-    let file = world.home_file(".claude/projects/p/tool-results/b1.txt", &whole);
-    let event = Event::post(Tool::shell("make"), whole.get(..30_000).unwrap());
+    // Claude Code leaves out the empty lines at the start.
+    let whole = format!("\n\n{}error: the last line\n", text::log(60_000));
+    let file = world.home_file(".claude/projects/p/cut/tool-results/b1.txt", &whole);
+    let event = Event::post(Tool::shell("make"), whole.get(2..30_000).unwrap());
     let mut session = Session::new(&world, CLAUDE, "cut");
     let mut native = session.native(&event).unwrap();
     native.json["tool_response"]["persistedOutputPath"] = json!(file);
     native.json["tool_response"]["persistedOutputSize"] = json!(whole.len());
+    native.json["transcript_path"] = json!(world.home.join(".claude/projects/p/cut.jsonl"));
     let effect = session.fire_native(&event, &native);
     let shown = effect.replaced();
     assert!(shown.contains(&whole.len().to_string()), "{shown}");
@@ -640,9 +642,32 @@ fn output_that_claude_code_cut_is_stored_whole() {
     let result = effect.replaced_result.unwrap();
     assert!(result.get("persistedOutputPath").is_none(), "{result}");
 
-    // Without the file nobody could get the rest, so the agent's own note about it has to stay.
-    native.json["tool_response"]["persistedOutputPath"] = json!("/nonexistent/b2.txt");
-    session.fire_native(&event, &native).nothing();
+    // Without the file nobody could get the rest, so the agent's own note about it has to stay. The same goes for a file
+    // that the result cannot mean: in another place, of another size, or with another text.
+    let private = world.home_file("notes/tool-results/private.txt", &whole);
+    let other = world.home_file(
+        ".claude/projects/p/cut/tool-results/b3.txt",
+        whole.replace("\n\n", "\n\nzebra"),
+    );
+    let detour = world
+        .home
+        .join(".claude/projects/p/../../../notes/tool-results/private.txt");
+    let size = |text: &str| json!(text.len());
+    for (path, size) in [
+        (
+            world.home.join(".claude/projects/p/cut/tool-results/b2.txt"),
+            size(&whole),
+        ),
+        (private, size(&whole)),
+        (detour, size(&whole)),
+        (other, json!(whole.len() + 5)),
+        (file.clone(), json!(whole.len() - 1)),
+        (file, json!(null)),
+    ] {
+        native.json["tool_response"]["persistedOutputPath"] = json!(path);
+        native.json["tool_response"]["persistedOutputSize"] = size;
+        session.fire_native(&event, &native).nothing();
+    }
 }
 
 #[test]

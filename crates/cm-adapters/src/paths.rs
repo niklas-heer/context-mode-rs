@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use cm_core::adapter::Env;
 use cm_core::agent::AgentProfile;
 use cm_core::error::Code;
-use cm_core::project::Project;
+use cm_core::project::{Project, is_checkout};
 use cm_core::{AgentId, Error, Result};
 
 /// The agent's directory in the user's home.
@@ -37,7 +37,7 @@ pub(crate) fn project_dirs<'a>(dir: &'a Path, home: &'a Path) -> impl Iterator<I
     let mut done = false;
     dir.ancestors().take_while(move |d| {
         let stop = done || home.starts_with(d);
-        done = d.join(".git").exists();
+        done = is_checkout(d);
         !stop
     })
 }

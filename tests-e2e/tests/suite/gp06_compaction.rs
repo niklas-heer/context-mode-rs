@@ -388,6 +388,16 @@ fn a_decision_needs_an_answer_or_a_repeated_option() {
         text.contains("MariaDB cluster") && !text.contains("weather"),
         "{text}"
     );
+
+    // The next prompt is for the main thread, so it answers no question of a subagent.
+    let world = World::new();
+    let mut other = Session::new(&world, AGENT, "other");
+    other.enter_subagent("sub-1", "general-purpose");
+    other.fire(&Event::Pre(question(&["MariaDB cluster", "plain files"])));
+    other.leave_subagent();
+    other.say("MariaDB cluster");
+    let text = decisions(&mut other);
+    assert!(!text.contains("MariaDB"), "{text}");
 }
 
 // HK-10b

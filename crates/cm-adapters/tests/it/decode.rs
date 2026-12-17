@@ -215,7 +215,11 @@ fn a_subdirectory_of_a_project_without_git_keeps_the_project_directory() {
     raw["cwd"] = sub.display().to_string().into();
     let cwd = || adapter(ClaudeCode).decode(&raw, &env).unwrap().unwrap().cwd;
     assert_eq!(cwd(), app);
+    // Some sandboxes leave an empty directory behind.
     std::fs::create_dir(app.join(".git")).unwrap();
+    assert_eq!(cwd(), app);
+    std::fs::create_dir(app.join(".git/objects")).unwrap();
+    std::fs::write(app.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
     assert_eq!(cwd(), sub);
 }
 

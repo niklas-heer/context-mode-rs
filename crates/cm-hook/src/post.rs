@@ -6,6 +6,7 @@ use cm_core::Result;
 use cm_core::agent::ReplaceScope;
 use cm_core::consts::{HOOK_INPUT_MAX, OUTPUT_CAP, REPLACE_TRIGGER};
 use cm_core::event::{HookEffects, HookEvent, Payload, Route, ToolCall, ToolKind, ToolOutcome, Verdict};
+use cm_core::files::open_regular;
 use cm_core::policy::{PostContext, PostDecision};
 use cm_core::store::{EventKind, NewEvent, Store, Usage, WriteBatch};
 
@@ -213,19 +214,22 @@ impl Hook<'_> {
     }
 }
 
-/// The outcome with the text that the agent left out. `None` when nothing is missing or the file cannot be read. The
-/// result then stays as it is, because nobody could get the rest back from us.
+/// The outcome with the text that the agent left out. `None` when nothing is missing, and when the file cannot be read or
+/// is not the one that the result speaks of: it needs the named size and the same start. The result then stays as it is,
+/// because nobody could get the rest back from us.
 fn whole(result: &ToolOutcome) -> Option<ToolOutcome> {
     let cut = result.cut.as_ref()?;
-    let about = cut.file.metadata().ok()?;
-    if !about.is_file() || about.len() > HOOK_INPUT_MAX as u64 {
+    let size = cut.size.filter(|size| *size <= HOOK_INPUT_MAX as u64)?;
+    let file = open_regular(cut.file.as_deref()?).ok()?;
+    let mut bytes = Vec::new();
+    file.take(size + 1).read_to_end(&mut bytes).ok()?;
+    let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    let (shown, rest) = result.text.split_at_checked(cut.shown)?;
+    // Claude Code leaves out empty lines at the start.
+    if bytes.len() as u64 != size || !text.trim_start().starts_with(shown.trim_start()) {
         return None;
     }
-    let mut bytes = Vec::new();
-    let file = std::fs::File::open(&cut.file).ok()?;
-    file.take(HOOK_INPUT_MAX as u64).read_to_end(&mut bytes).ok()?;
-    let mut text = String::from_utf8_lossy(&bytes).into_owned();
-    text.push_str(result.text.get(cut.shown..)?);
+    text.push_str(rest);
     Some(ToolOutcome {
         text,
         cut: None,
