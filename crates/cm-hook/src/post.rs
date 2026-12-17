@@ -223,18 +223,20 @@ fn whole(result: &ToolOutcome) -> Option<ToolOutcome> {
     let cut = result.cut.as_ref()?;
     let file = open_regular(cut.file.as_deref()?).ok()?;
     let size = file.metadata().ok()?.len();
-    if size > HOOK_INPUT_MAX as u64 || cut.size.is_some_and(|named| named != size) {
+    if size > HOOK_INPUT_MAX as u64 {
         return None;
     }
     let mut bytes = Vec::new();
     file.take(size + 1).read_to_end(&mut bytes).ok()?;
     let mut text = String::from_utf8_lossy(&bytes).into_owned();
+    // Pi counts the text after decoding.
+    let named = |size: u64| size == bytes.len() as u64 || size == text.len() as u64;
     // Agents leave out empty lines at the border.
     let fits = match cut.part {
         Part::Start => text.trim_start().starts_with(cut.shown.trim_start()),
         Part::End => text.trim_end().ends_with(cut.shown.trim_end()),
     };
-    if bytes.len() as u64 != size || !fits {
+    if !cut.size.is_none_or(named) || !fits {
         return None;
     }
     text.push_str(&cut.rest);
