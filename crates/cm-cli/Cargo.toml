@@ -24,6 +24,10 @@ cm-session.workspace = true
 cm-setup.workspace = true
 cm-store.workspace = true
 serde_json.workspace = true
+similar = "3"
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

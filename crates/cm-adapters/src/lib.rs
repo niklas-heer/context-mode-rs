@@ -22,8 +22,12 @@ use cm_core::{AgentId, Result};
 use serde_json::Value;
 
 /// The adapter for an agent.
-pub fn adapter(agent: AgentId) -> Result<Arc<dyn Adapter>> {
-    Ok(Arc::new(Host(table::profile(agent))))
+pub fn adapter(agent: AgentId) -> Arc<dyn Adapter> {
+    Arc::new(Host(table::profile(agent)))
+}
+
+pub fn profile(agent: AgentId) -> &'static AgentProfile {
+    table::profile(agent)
 }
 
 /// All agents share this type. They differ in their table row and in the formats that the modules select by it.

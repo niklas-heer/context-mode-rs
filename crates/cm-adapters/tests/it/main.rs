@@ -23,7 +23,7 @@ use cm_core::event::{HookEvent, Payload, ToolCall, ToolOutcome};
 use serde_json::{Value, json};
 
 fn adapter(agent: AgentId) -> Arc<dyn Adapter> {
-    cm_adapters::adapter(agent).unwrap()
+    cm_adapters::adapter(agent)
 }
 
 fn env(home: &Path) -> Env {

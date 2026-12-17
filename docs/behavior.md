@@ -235,7 +235,7 @@ Effects: R replace result, D deny, A ask, W rewrite input, I inject text.
 | Gemini CLI | extension hooks | R D I | MCP | `mcp_context-mode-rs_ctx_execute` |
 | Qwen Code | extension hooks | D A I | MCP | `mcp__context-mode-rs__ctx_execute` |
 | Copilot CLI | `~/.copilot/hooks/context-mode-rs.json` | R D I | MCP | `context-mode-rs-ctx_execute` |
-| VS Code | same file as Copilot CLI (one file, so a hook never fires twice) | D A I | MCP | `mcp_context-mode-rs_ctx_execute` |
+| VS Code | same file as Copilot CLI (one file, so a hook never fires twice; the event tells which of them sent it) | D A I | MCP | `mcp_context-mode-rs_ctx_execute` |
 | Kiro | `~/.kiro/hooks/*.json` | D (exit 2, stderr) I (plain text) | MCP | `@context-mode-rs/ctx_execute` |
 | ZCode | `~/.zcode/cli/config.json` | D I | MCP | `mcp__context-mode-rs__ctx_execute` |
 | Pi | extension (thin JS) | R D I | registered by the extension | `ctx_execute` |
@@ -243,7 +243,7 @@ Effects: R replace result, D deny, A ask, W rewrite input, I inject text.
 | OpenCode 1 and 2 | plugin (thin JS) | R D W I | registered by the plugin | `ctx_execute` |
 
 - **AG-1** One table row per agent holds names, paths, capabilities and the delivery path. Adapters only translate. No decision logic in an adapter or a shim.
-- **AG-2** The matcher in a generated hook config names the agent's own shell, read, search, fetch and edit tools, other MCP tools where results can be replaced, and nothing else.
+- **AG-2** The matcher in a generated hook config names the agent's own shell, read, search, fetch and edit tools, its question tool, other MCP tools where results can be replaced, `ctx_purge` and `ctx_upgrade` where the agent can ask, and nothing else.
 - **AG-3** Each generated entry has a timeout and the absolute path of the binary.
 - **AG-3b** Timeouts use the unit of the agent (seconds for Claude Code, Codex, Copilot CLI and VS Code; milliseconds for Gemini and Qwen). Failed tools are journalled also where the agent has a separate event for them (Claude Code `PostToolUseFailure`).
 - **AG-3c** A replacement keeps the native metadata and shape of the result. OMP and Pi keep the host's own system prompt: text is appended, and on Pi it goes into a named section when the host has sections. Kiro's prompt hook prints nothing when there is nothing to say. Codex `Stop` events get an empty reply. OpenCode gets one stable system message, and its plugin exports both entry points (`server` for 1.x, `setup` for 2.x).
