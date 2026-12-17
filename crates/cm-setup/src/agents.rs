@@ -329,21 +329,7 @@ impl Maker<'_> {
     }
 
     fn hooks(&self, events: &[On], handler: impl Fn(&'static str) -> Entry) -> Vec<HookEntry> {
-        events
-            .iter()
-            .map(|on| {
-                let (event, matcher) = match *on {
-                    On::Always(e) => (e, None),
-                    On::Before(e) => (e, Some(tools::before(cm_adapters::profile(self.agent)))),
-                    On::After(e) => (e, Some(tools::after(cm_adapters::profile(self.agent)))),
-                };
-                HookEntry {
-                    event,
-                    matcher,
-                    handler: handler(event),
-                }
-            })
-            .collect()
+        hooks_of(&[self.agent], events, handler)
     }
 
     fn command_hooks(&self, shape: Shape, unit: &str, timeout: u64, events: &[On]) -> Part {
@@ -403,10 +389,6 @@ impl Maker<'_> {
                 json!({"timeoutSec": HOOK_TIMEOUT_S}),
             )
         };
-        let shared = Maker {
-            agent: AgentId::CopilotCli,
-            ..*self
-        };
         let parts = vec![
             Part::Frame {
                 at: &[],
@@ -415,7 +397,7 @@ impl Maker<'_> {
             Part::Hooks {
                 at: &["hooks"],
                 shape: Shape::Flat,
-                wanted: shared.hooks(&events, handler),
+                wanted: hooks_of(&[AgentId::CopilotCli, AgentId::VsCode], &events, handler),
             },
         ];
         Target {
@@ -501,4 +483,23 @@ impl Maker<'_> {
         ];
         Target::json(dirs.zcode().join("cli/config.json"), parts)
     }
+}
+
+fn hooks_of(agents: &[AgentId], events: &[On], handler: impl Fn(&'static str) -> Entry) -> Vec<HookEntry> {
+    let profiles: Vec<_> = agents.iter().map(|a| cm_adapters::profile(*a)).collect();
+    events
+        .iter()
+        .map(|on| {
+            let (event, matcher) = match *on {
+                On::Always(e) => (e, None),
+                On::Before(e) => (e, Some(tools::before(&profiles))),
+                On::After(e) => (e, Some(tools::after(&profiles))),
+            };
+            HookEntry {
+                event,
+                matcher,
+                handler: handler(event),
+            }
+        })
+        .collect()
 }

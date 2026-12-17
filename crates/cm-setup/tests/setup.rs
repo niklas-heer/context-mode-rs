@@ -535,6 +535,11 @@ fn checks_find_a_stale_path_a_dead_binary_and_a_switch() {
         let entry = row(&checks, "host-config");
         assert_eq!(entry.status, Status::Fail, "{agent}");
         assert!(entry.detail.contains("does not exist"), "{entry:?}");
+        if !cm_adapters::profile(agent).in_process {
+            let hooks = row(&checks, "hooks");
+            assert_eq!(hooks.status, Status::Fail, "{agent}: {hooks:?}");
+            assert!(hooks.detail.contains("does not exist"), "{hooks:?}");
+        }
     }
 }
 

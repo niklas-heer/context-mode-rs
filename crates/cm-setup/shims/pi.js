@@ -54,10 +54,18 @@ export default function contextMode(pi) {
     "before_agent_start",
     quietly(async (event, ctx) => {
       await start();
-      if (bridge.instructions) (event.systemPromptOptions.sections ??= {})["context-mode-rs"] = bridge.instructions;
+      const out = {};
+      if (bridge.instructions) {
+        const options = event.systemPromptOptions;
+        // Without sections, our text goes behind the prompt of the host.
+        if (options) (options.sections ??= {})["context-mode-rs"] = bridge.instructions;
+        else out.systemPrompt = [event.systemPrompt, bridge.instructions].filter(Boolean).join("\n\n");
+      }
       const effects = await bridge.event("before_agent_start", ctx.cwd, sessionOf(ctx), event);
-      if (!effects?.inject) return undefined;
-      return { message: { customType: "context-mode-rs", content: effects.inject, display: false } };
+      if (effects?.inject) {
+        out.message = { customType: "context-mode-rs", content: effects.inject, display: false };
+      }
+      return Object.keys(out).length > 0 ? out : undefined;
     }),
   );
   forward("tool_call", ({ verdict, reason, input }, event) => {

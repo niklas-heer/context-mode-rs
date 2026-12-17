@@ -22,6 +22,10 @@ assert.equal(await host.emit(prompt), undefined);
 assert.deepEqual(prompt.systemPromptOptions.sections, { "context-mode-rs": "Use the tools." });
 const injected = await host.emit({ ...prompt, __effects: { verdict: "continue", inject: "state" } });
 assert.deepEqual(injected, { message: { customType: "context-mode-rs", content: "state", display: false } });
+// A host without sections: our text goes behind its own.
+const plain = { type: "before_agent_start", prompt: "hi", systemPrompt: "base" };
+const answer = await host.emit({ ...plain, __effects: { verdict: "continue", inject: "state" } });
+assert.deepEqual(answer, { systemPrompt: "base\n\nUse the tools.", message: injected.message });
 
 const call = (effects) => ({ type: "tool_call", toolName: "bash", input: { command: "a", x: 1 }, __effects: effects });
 assert.equal(await host.emit(call()), undefined);

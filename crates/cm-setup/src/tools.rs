@@ -14,27 +14,34 @@ struct Tools {
 }
 
 /// Matcher for events before a tool runs. Question tools are here because the next prompt can be the answer (HK-10).
-pub fn before(agent: &AgentProfile) -> String {
-    let t = tools(agent);
-    let own = t.own.into_iter().chain(t.question).map(str::to_owned);
-    any_of(own.chain(t.confirm))
+///
+/// Two agents can share a file, so this takes a list.
+pub fn before(agents: &[&AgentProfile]) -> String {
+    any_of(agents.iter().flat_map(|agent| {
+        let t = tools(agent);
+        let own = t.own.into_iter().chain(t.question).map(str::to_owned);
+        own.chain(t.confirm).collect::<Vec<_>>()
+    }))
 }
 
 /// Matcher for events after a tool ran. Question tools are here because an answer is a decision (HK-10).
-pub fn after(agent: &AgentProfile) -> String {
-    let t = tools(agent);
-    any_of(
-        t.own
-            .into_iter()
-            .chain(t.question)
-            .chain(t.foreign)
-            .map(str::to_owned),
-    )
+pub fn after(agents: &[&AgentProfile]) -> String {
+    any_of(agents.iter().flat_map(|agent| {
+        let t = tools(agent);
+        let own = t.own.into_iter().chain(t.question).chain(t.foreign);
+        own.map(str::to_owned).collect::<Vec<_>>()
+    }))
 }
 
 /// Anchored, because an unanchored `Read` also matches `ReadMcpResource`.
 fn any_of(names: impl Iterator<Item = String>) -> String {
-    format!("^({})$", names.collect::<Vec<_>>().join("|"))
+    let mut all: Vec<String> = Vec::new();
+    for name in names {
+        if !all.contains(&name) {
+            all.push(name);
+        }
+    }
+    format!("^({})$", all.join("|"))
 }
 
 fn tools(p: &AgentProfile) -> Tools {

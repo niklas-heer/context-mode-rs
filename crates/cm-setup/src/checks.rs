@@ -155,7 +155,12 @@ fn hooks_row(setup: &Setup, agent: AgentId, targets: &[Target]) -> Check {
 
 /// The program that a handler of ours starts, when there is no such file. Setup writes it with its whole path.
 fn missing_program(handler: &Value) -> Option<String> {
-    let line = handler.get("command")?.as_str()?;
+    // Kiro has the command one level deeper.
+    let line = handler
+        .get("action")
+        .unwrap_or(handler)
+        .get("command")?
+        .as_str()?;
     let program = match line.strip_prefix('\'') {
         Some(quoted) => quoted.split('\'').next()?,
         None => line.split(' ').next()?,
