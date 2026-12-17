@@ -72,6 +72,9 @@ enum Command {
     Hook {
         #[arg(long)]
         agent: AgentId,
+        /// The data directory, instead of $CONTEXT_MODE_RS_HOME
+        #[arg(long)]
+        home: Option<PathBuf>,
     },
     /// Serve MCP on stdin and stdout. Agents start this
     Mcp {
@@ -80,11 +83,17 @@ enum Command {
         /// The project directory, for agents that do not tell
         #[arg(long)]
         workspace: Option<PathBuf>,
+        /// The data directory, instead of $CONTEXT_MODE_RS_HOME
+        #[arg(long)]
+        home: Option<PathBuf>,
     },
     /// Serve the JavaScript extension of an agent. Agents start this
     Bridge {
         #[arg(long)]
         agent: AgentId,
+        /// The data directory, instead of $CONTEXT_MODE_RS_HOME
+        #[arg(long)]
+        home: Option<PathBuf>,
     },
 }
 
@@ -145,8 +154,12 @@ fn dispatch(command: Command) -> Result<u8> {
         }
         Command::Purge(args) => query::purge(&args),
         Command::Policy { command } => policy::run(command),
-        Command::Hook { agent } => Ok(crate::hook::run(&["--agent".into(), agent.as_str().into()])),
-        Command::Mcp { agent, workspace } => serve::mcp(agent, workspace.as_deref()).map(|()| 0),
-        Command::Bridge { agent } => serve::bridge(agent).map(|()| 0),
+        Command::Hook { agent, home } => Ok(crate::hook::reply(agent, home)),
+        Command::Mcp {
+            agent,
+            workspace,
+            home,
+        } => serve::mcp(agent, workspace.as_deref(), home).map(|()| 0),
+        Command::Bridge { agent, home } => serve::bridge(agent, home).map(|()| 0),
     }
 }

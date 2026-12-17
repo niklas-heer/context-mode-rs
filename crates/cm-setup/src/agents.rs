@@ -255,12 +255,12 @@ pub fn targets(env: &Env, binary: &Path, agent: AgentId) -> Result<Vec<Target>> 
         AgentId::ZCode => vec![make.zcode(&dirs)],
         AgentId::Pi => vec![Target::owned(
             extension_dir(&dirs.pi()).join("index.js"),
-            Content::Text(shims::pi(program)),
+            Content::Text(shims::pi(program, env.var(HOME_ENV))),
         )],
         AgentId::Omp => vec![
             Target::owned(
                 extension_dir(&dirs.omp()).join("index.js"),
-                Content::Text(shims::omp(program)),
+                Content::Text(shims::omp(program, env.var(HOME_ENV))),
             ),
             // OMP also imports the MCP servers of Claude Code and Codex. Without this it would offer our tools twice.
             Target::json(
@@ -273,7 +273,7 @@ pub fn targets(env: &Env, binary: &Path, agent: AgentId) -> Result<Vec<Target>> 
         ],
         AgentId::OpenCode => vec![Target::owned(
             dirs.opencode().join("plugins").join(format!("{NAME}.js")),
-            Content::Text(shims::opencode(program)),
+            Content::Text(shims::opencode(program, env.var(HOME_ENV))),
         )],
     })
 }
@@ -323,7 +323,9 @@ impl Maker<'_> {
 
     /// The command as the agent's shell reads it.
     fn hook_line(&self, agent: AgentId) -> String {
-        format!("{} hook --agent {agent}", shell_quote(self.program))
+        let home = self.env.var(HOME_ENV);
+        let home = home.map_or_else(String::new, |home| format!(" --home {}", shell_quote(home)));
+        format!("{} hook --agent {agent}{home}", shell_quote(self.program))
     }
 
     fn hooks(&self, events: &[On], handler: impl Fn(&'static str) -> Entry) -> Vec<HookEntry> {
@@ -464,12 +466,19 @@ impl Maker<'_> {
             On::After("PostToolUse"),
             On::After("PostToolUseFailure"),
         ];
+        let mut args = vec!["hook", "--agent", self.agent.as_str()];
+        args.extend(
+            self.env
+                .var(HOME_ENV)
+                .into_iter()
+                .flat_map(|home| ["--home", home]),
+        );
         let handler = |_| {
             Entry::new(
                 json!({
                     "type": "process",
                     "command": self.program,
-                    "args": ["hook", "--agent", self.agent.as_str()],
+                    "args": args,
                 }),
                 json!({"timeoutMs": HOOK_TIMEOUT_S * 1_000}),
             )

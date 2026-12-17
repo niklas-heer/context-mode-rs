@@ -13,8 +13,8 @@ use crate::app::App;
 use crate::out;
 use crate::stores::OwnedStores;
 
-pub fn mcp(agent: AgentId, workspace: Option<&Path>) -> Result<()> {
-    let app = App::new()?;
+pub fn mcp(agent: AgentId, workspace: Option<&Path>, home: Option<PathBuf>) -> Result<()> {
+    let app = App::at(home)?;
     let stores = Arc::new(OwnedStores::new(Arc::clone(&app.stores), agent));
     let services = app.services_with(agent, Arc::clone(&stores) as Arc<dyn Stores>);
     // The server also has to answer when the project or its store is missing (MC-9).
@@ -38,8 +38,8 @@ pub fn mcp(agent: AgentId, workspace: Option<&Path>) -> Result<()> {
     served
 }
 
-pub fn bridge(agent: AgentId) -> Result<()> {
-    let app = App::new()?;
+pub fn bridge(agent: AgentId, home: Option<PathBuf>) -> Result<()> {
+    let app = App::at(home)?;
     let stores = Arc::new(OwnedStores::new(Arc::clone(&app.stores), agent));
     let services = app.services_with(agent, Arc::clone(&stores) as Arc<dyn Stores>);
     let output = TidyAfterReply::new(std::io::stdout(), &app.home);

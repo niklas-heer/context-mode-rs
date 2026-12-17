@@ -41,7 +41,12 @@ pub struct App {
 impl App {
     /// Every tool call starts a process that runs this, so it does nothing that a hook may not need.
     pub fn new() -> Result<Self> {
-        Self::with_rules(|env, ctx| {
+        Self::at(None)
+    }
+
+    /// With the data directory that setup wrote into an agent's entry. An agent may start without the variable.
+    pub fn at(home: Option<PathBuf>) -> Result<Self> {
+        Self::with_rules(home, |env, ctx| {
             let adapter = cm_adapters::adapter(ctx.agent);
             adapter.user_rules(env, &ctx.project.worktree)
         })
@@ -49,7 +54,7 @@ impl App {
 
     /// For a command line whose agent is not known: the rules of every agent count (EX-11).
     pub fn with_all_rules() -> Result<Self> {
-        Self::with_rules(|env, ctx| {
+        Self::with_rules(None, |env, ctx| {
             let mut rules = Vec::new();
             for agent in AgentId::ALL {
                 rules.extend(cm_adapters::adapter(agent).user_rules(env, &ctx.project.worktree)?);
@@ -59,10 +64,11 @@ impl App {
     }
 
     fn with_rules(
+        home: Option<PathBuf>,
         rules: impl Fn(&Env, &RequestCtx) -> Result<Vec<cm_core::policy::UserRule>> + Send + Sync + 'static,
     ) -> Result<Self> {
         let env = Env::from_process()?;
-        let home = data_home()?;
+        let home = home.map_or_else(data_home, absolute)?;
         let binary = std::env::current_exe()
             .map_err(|e| Error::internal(format!("the path of {NAME} is not known: {e}")))?;
         let (config, config_problem) = match Config::load(&home) {
@@ -209,6 +215,14 @@ impl PolicyEngine for LazyPolicy {
 
     fn status(&self) -> PolicyStatus {
         self.0.status()
+    }
+}
+
+fn absolute(home: PathBuf) -> Result<PathBuf> {
+    if home.is_absolute() {
+        Ok(home)
+    } else {
+        Err(Error::invalid("--home must be an absolute path"))
     }
 }
 

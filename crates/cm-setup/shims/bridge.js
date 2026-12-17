@@ -25,7 +25,7 @@ class Bridge {
   }
 
   async #launch(hostVersion) {
-    const child = spawn(PROGRAM, ["bridge", "--agent", AGENT], { stdio: ["pipe", "pipe", "ignore"] });
+    const child = spawn(PROGRAM, ARGS, { stdio: ["pipe", "pipe", "ignore"] });
     this.#child = child;
     this.#rest = "";
     child.on("error", () => this.#lost(child));
