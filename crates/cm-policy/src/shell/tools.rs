@@ -442,8 +442,9 @@ fn ends<'a>(name: &str, args: &'a [Arg]) -> Filter<'a> {
     let bytes = parsed.value(&["c", "bytes"]);
     let amount = bytes.or_else(|| parsed.value(&["n", "lines", "#"]));
     // `head -n -5` and `tail -n +5` leave out a part and print the rest.
-    let open = amount.is_some_and(|n| n.starts_with(if name == "head" { '-' } else { '+' }));
     let by_bytes = bytes.is_some();
+    let rest = if name == "head" { '-' } else { '+' };
+    let open = amount.is_some_and(|n| n.starts_with(rest) || is_vast(n, by_bytes));
     Filter {
         files: parsed.operands,
         whole: open,
@@ -451,6 +452,22 @@ fn ends<'a>(name: &str, args: &'a [Arg]) -> Filter<'a> {
         // A reply can be one long line, so only a byte count limits it.
         keeps_http: open || !by_bytes,
     }
+}
+
+/// The amount limits nothing in practice: `head -n 100000`, `tail -c 5M`.
+fn is_vast(amount: &str, by_bytes: bool) -> bool {
+    let amount = amount.trim_start_matches(['+', '-']);
+    let (digits, unit) = amount.split_at(amount.bytes().take_while(u8::is_ascii_digit).count());
+    let Ok(n) = digits.parse::<u64>() else {
+        return false;
+    };
+    let scale = match unit.bytes().next() {
+        None => 1,
+        Some(b'b') => 512,
+        Some(b'k' | b'K') => 1000,
+        Some(_) => 1_000_000,
+    };
+    n.saturating_mul(scale) > if by_bytes { 16_384 } else { 1000 }
 }
 
 fn sed(args: &[Arg]) -> Filter<'_> {

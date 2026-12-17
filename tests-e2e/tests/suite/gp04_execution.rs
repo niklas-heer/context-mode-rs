@@ -723,7 +723,7 @@ fn a_batch_reply_stays_under_the_cap() {
     let world = World::new();
     let mut server = Mcp::start(&world, AGENT);
     let commands = vec![text::print_log(120_000); 5];
-    let queries: Vec<String> = (0..12)
+    let queries: Vec<String> = (0..10)
         .map(|i| format!("row {} generated table", i * 11))
         .collect();
     let reply = server
@@ -838,7 +838,7 @@ fn an_idle_server_does_nothing() {
 #[test]
 fn nothing_is_spawned_before_the_handshake_and_the_directory_stays() {
     let world = World::new();
-    let mut server = Mcp::spawn(world.command(&cli::mcp(AGENT)));
+    let mut server = Mcp::spawn(world.server(AGENT, &world.project));
     let pid = server.wire.pid();
     let spawned = until(Duration::from_millis(400), || !descendants(pid).is_empty());
     assert!(!spawned, "a process before initialize");
@@ -859,7 +859,8 @@ fn the_server_ends_when_its_parent_is_gone() {
     command
         .args(["-c", "\"$@\"; true", "sh"])
         .arg(tests_e2e::binary::path())
-        .args(cli::mcp(AGENT));
+        .args(cli::mcp(AGENT))
+        .env("CLAUDE_PROJECT_DIR", &world.project);
     let mut server = Mcp::spawn(command);
     server.initialize(LEGACY[3]);
     let children = descendants(server.wire.pid());

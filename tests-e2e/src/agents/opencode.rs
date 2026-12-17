@@ -1,7 +1,6 @@
 //! OpenCode. <https://opencode.ai/docs/plugins/>, types in `@opencode-ai/plugin`.
 //!
-//! A plugin hook gets two objects, `input` and `output`. The shim has to send one, so the payload here has the fields
-//! of both. Correct this module if the shim nests them.
+//! A plugin hook gets two objects, `input` and `output`. The plugin sends both under these names.
 
 use serde_json::{Value, json};
 
@@ -57,21 +56,28 @@ impl Host for OpenCode {
     }
 
     fn native(&self, site: &Site<'_>, event: &Event) -> Option<Native> {
-        let (name, mut json) = match event {
+        let (name, json) = match event {
             Event::Start(Source::Startup) => ("session.created", json!({"info": {"id": site.session}})),
             Event::Start(Source::Compact) => return None,
             Event::Prompt(prompt) => (
                 "chat.message",
                 json!({
-                    "message": {"role": "user"}, "parts": [{"type": "text", "text": prompt}],
+                    "input": {"sessionID": site.session},
+                    "output": {"message": {"role": "user"}, "parts": [{"type": "text", "text": prompt}]},
                 }),
             ),
-            Event::Compact => ("experimental.session.compacting", json!({"context": []})),
+            Event::Compact => (
+                "experimental.session.compacting",
+                json!({"input": {"sessionID": site.session}, "output": {"context": []}}),
+            ),
             Event::Pre(t) => {
                 let (name, args) = tool(t);
                 (
                     "tool.execute.before",
-                    json!({"tool": name, "callID": site.call, "args": args}),
+                    json!({
+                        "input": {"tool": name, "sessionID": site.session, "callID": site.call},
+                        "output": {"args": args},
+                    }),
                 )
             }
             Event::Post(t, outcome) => {
@@ -87,17 +93,16 @@ impl Host for OpenCode {
                         json!({"answers": [[answer]]}),
                     ),
                 };
-                let mut json = json!({
-                    "tool": name, "callID": site.call, "args": args, "title": "Run it", "output": output, "metadata": metadata,
-                });
+                let mut result = json!({"title": "Run it", "output": output, "metadata": metadata});
                 if matches!(outcome, Outcome::Image) {
-                    json["attachments"] =
+                    result["attachments"] =
                         json!([{"type": "file", "mime": "image/png", "url": "data:image/png;base64,iVBO"}]);
                 }
-                ("tool.execute.after", json)
+                let input =
+                    json!({"tool": name, "sessionID": site.session, "callID": site.call, "args": args});
+                ("tool.execute.after", json!({"input": input, "output": result}))
             }
         };
-        json["sessionID"] = json!(site.session);
         Some(Native {
             name: name.to_owned(),
             json,

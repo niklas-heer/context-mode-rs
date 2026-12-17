@@ -5,7 +5,7 @@ use tests_e2e::doctor::{self, Status};
 use tests_e2e::mcp::{LEGACY, STATELESS, TOOLS};
 use tests_e2e::proc::PATIENCE;
 use tests_e2e::world::write;
-use tests_e2e::{Mcp, World, cli};
+use tests_e2e::{Mcp, World};
 
 const AGENT: &str = "claude-code";
 
@@ -64,14 +64,14 @@ fn every_protocol_version_gets_the_same_instructions_and_tools() {
     let world = World::new();
     let mut seen: Vec<(Value, Vec<Value>)> = Vec::new();
     for version in LEGACY {
-        let mut server = Mcp::spawn(world.command(&cli::mcp(AGENT)));
+        let mut server = Mcp::spawn(world.server(AGENT, &world.project));
         let result = server.initialize(version);
         assert_eq!(result["protocolVersion"], version);
         assert_eq!(result["serverInfo"]["name"], "context-mode-rs");
         assert!(result["capabilities"]["tools"].is_object(), "{result}");
         seen.push((result["instructions"].clone(), tools(&mut server)));
     }
-    let mut server = Mcp::spawn(world.command(&cli::mcp(AGENT)));
+    let mut server = Mcp::spawn(world.server(AGENT, &world.project));
     let result = server.discover();
     seen.push((result["instructions"].clone(), tools(&mut server)));
     assert!(
@@ -87,7 +87,7 @@ fn every_protocol_version_gets_the_same_instructions_and_tools() {
 #[test]
 fn stateless_results_carry_the_new_fields() {
     let world = World::new();
-    let mut server = Mcp::spawn(world.command(&cli::mcp(AGENT)));
+    let mut server = Mcp::spawn(world.server(AGENT, &world.project));
     let found = server.discover();
     assert!(
         found["supportedVersions"]
@@ -110,7 +110,7 @@ fn stateless_results_carry_the_new_fields() {
 #[test]
 fn a_stateless_client_needs_no_discovery() {
     let world = World::new();
-    let mut server = Mcp::spawn(world.command(&cli::mcp(AGENT)));
+    let mut server = Mcp::spawn(world.server(AGENT, &world.project));
     let meta = json!({"io.modelcontextprotocol/protocolVersion": STATELESS, "io.modelcontextprotocol/clientCapabilities": {}});
     let result = server.request(
         "tools/call",
@@ -123,7 +123,7 @@ fn a_stateless_client_needs_no_discovery() {
 #[test]
 fn an_unknown_version_is_answered_with_a_known_one() {
     let world = World::new();
-    let mut server = Mcp::spawn(world.command(&cli::mcp(AGENT)));
+    let mut server = Mcp::spawn(world.server(AGENT, &world.project));
     let result = server.initialize("1999-01-01");
     let version = result["protocolVersion"].as_str().unwrap();
     assert!(LEGACY.contains(&version), "{version}");
@@ -133,7 +133,7 @@ fn an_unknown_version_is_answered_with_a_known_one() {
 #[test]
 fn the_prompt_surface_stays_small() {
     let world = World::new();
-    let mut server = Mcp::spawn(world.command(&cli::mcp(AGENT)));
+    let mut server = Mcp::spawn(world.server(AGENT, &world.project));
     let instructions = server.initialize(LEGACY[3])["instructions"]
         .as_str()
         .unwrap()
@@ -317,7 +317,7 @@ fn an_unknown_tool_is_an_error_and_not_the_end() {
 #[test]
 fn the_agent_comes_from_the_flag_and_not_from_the_client() {
     let world = World::new();
-    let mut server = Mcp::spawn(world.command(&cli::mcp("codex")));
+    let mut server = Mcp::spawn(world.server("codex", &world.project));
     server.initialize_as(LEGACY[2], "claude-code");
     let text = server.call("ctx_doctor", json!({})).ok().text().to_lowercase();
     assert!(text.contains("codex"), "{text}");

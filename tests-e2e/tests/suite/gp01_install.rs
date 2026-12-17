@@ -626,21 +626,24 @@ fn copilot_cli_and_vscode_share_one_hook_file() {
     }
 }
 
-// SU-8, AG table: Codex trust entries
+// SU-8, AG table: the user trusts the hooks in Codex, and setup says so
 #[test]
-fn codex_hooks_are_trusted_and_count_as_enabled() {
+fn codex_hooks_count_as_enabled_and_the_trust_step_is_explained() {
     let world = World::new();
     let file = world.home_file(
         ".codex/config.toml",
         "# my config\nmodel = \"gpt-5.6-sol\"\n\n[features]\nweb = true\n",
     );
-    let installed = set_up(&world, "codex");
+    pretend(&world, agents::by_id("codex"));
+    let shown = world.run(&cli::setup(&["codex"])).ok();
+    let installed = scan(&world.home);
+    assert!(shown.contains("/hooks"), "nothing about trust: {shown}");
     let text = std::fs::read_to_string(file).unwrap();
     assert!(
         text.starts_with("# my config\n") && text.contains("web = true"),
         "{text}"
     );
-    assert!(text.contains("trust"), "no trust entry for the hooks: {text}");
+    assert!(!text.contains("trust"), "only the user may trust hooks: {text}");
     let hooks = world.home.join(".codex/hooks.json");
     assert!(
         installed.hooks.iter().all(|h| h.file == hooks),

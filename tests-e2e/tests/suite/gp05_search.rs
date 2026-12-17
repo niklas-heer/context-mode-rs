@@ -280,19 +280,19 @@ fn a_proxy_is_used_and_can_be_bypassed() {
     let direct = Server::start(|_| Response::html("<p>straight answer</p>"));
     world.set_env("HTTP_PROXY", proxy.url(""));
     world.set_env("http_proxy", proxy.url(""));
-    // A public address from the documentation range. Only the proxy is contacted.
+    // The name exists nowhere, so only the proxy can answer for it.
     let mut server = Mcp::start(&world, AGENT);
     server
         .call(
             "ctx_index",
-            json!({"url": "http://203.0.113.7/page", "source": "far"}),
+            json!({"url": "http://far.example.test/page", "source": "far"}),
         )
         .ok();
     assert!(
         proxy
             .requests()
             .iter()
-            .any(|r| r.target.contains("203.0.113.7/page")),
+            .any(|r| r.target.contains("far.example.test/page")),
         "{:?}",
         proxy.requests()
     );

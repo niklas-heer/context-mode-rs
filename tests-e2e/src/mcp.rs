@@ -6,7 +6,6 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::cli;
 use crate::proc::PATIENCE;
 use crate::reply::Reply;
 use crate::wire::Wire;
@@ -45,9 +44,7 @@ impl Mcp {
 
     #[track_caller]
     pub fn start_in(world: &World, agent: &str, dir: &Path) -> Self {
-        let mut command = world.command(&cli::mcp(agent));
-        command.current_dir(dir);
-        let mut server = Self::spawn(command);
+        let mut server = Self::spawn(world.server(agent, dir));
         server.initialize(LEGACY[3]);
         server
     }

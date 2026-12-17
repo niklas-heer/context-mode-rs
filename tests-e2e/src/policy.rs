@@ -1,7 +1,7 @@
 //! Policies for tests, made by editing the built-in one.
 //!
-//! `docs/architecture.md` gives the signatures of the policy functions but not the fields of the facts. The edits
-//! therefore look at the facts through Morrow's debug format, which holds every field.
+//! The tests do not depend on the fields of the facts. The edits
+//! look at the facts through Morrow's debug format, which holds every field.
 
 use std::path::PathBuf;
 
@@ -18,15 +18,35 @@ pub fn built_in(world: &World) -> String {
     let output = world.run(&["policy", "init", file.to_str().unwrap()]).ok();
     let source = std::fs::read_to_string(&file).unwrap_or(output);
     assert!(source.contains("fn pre_tool("), "not a policy: {source}");
-    source
+    without_tests(&source)
 }
 
-/// Denies every call whose facts contain `marker`.
+/// The file tests its own rules, and an edited rule would fail them.
+fn without_tests(source: &str) -> String {
+    let mut inside = false;
+    let keep = source.lines().filter(|line| {
+        inside |= line.starts_with("test \"");
+        let dropped = inside;
+        inside &= *line != "}";
+        !dropped
+    });
+    keep.flat_map(|line| [line, "\n"]).collect()
+}
+
+/// Denies every call, and every run of ours, whose facts contain `marker`.
 #[track_caller]
 pub fn deny(source: &str, marker: &str) -> String {
-    let verdict = deny_expression(source, marker);
-    at_start_of(source, "pre_tool", |facts| {
-        format!("if f\"{{{facts}:?}}\".contains(\"{marker}\") {{ return {verdict} }}")
+    let source = at_start_of(source, "pre_tool", |facts| {
+        format!(
+            "if f\"{{{facts}:?}}\".contains(\"{marker}\") {{ \
+             return PreDecision::Deny(\"e2e\", \"e2e rule {marker}\") }}"
+        )
+    });
+    at_start_of(&source, "sandbox", |request| {
+        format!(
+            "if f\"{{{request}:?}}\".contains(\"{marker}\") {{ \
+             return host.SandboxGrant(run: false, network: false, write: false, reason: \"e2e rule {marker}\") }}"
+        )
     })
 }
 
@@ -59,14 +79,8 @@ pub fn endless(source: &str, marker: &str) -> String {
 /// Allows every call before any other rule of the policy is looked at.
 #[track_caller]
 pub fn allow_all(source: &str) -> String {
-    let (_, body) = source.split_once("enum PreDecision").expect("the decision type");
-    let (variants, _) = body.split_once('}').unwrap();
-    let allow = ["Allow", "Continue", "Pass"]
-        .into_iter()
-        .find(|v| variants.split(|c: char| !c.is_alphanumeric()).any(|w| w == *v))
-        .unwrap_or_else(|| panic!("no variant that allows a call: {variants}"));
     at_start_of(source, "pre_tool", |_| {
-        format!("if true {{ return PreDecision::{allow} }}")
+        "if true { return PreDecision::Allow }".to_owned()
     })
 }
 
@@ -76,7 +90,7 @@ pub fn new_host_call(source: &str, marker: &str) -> String {
     at_start_of(source, "pre_tool", |facts| {
         format!(
             "if f\"{{{facts}:?}}\".contains(\"{marker}\") {{\n        \
-             let size = file_size(\"never/asked/before.txt\")\n        \
+             let size = host.file_size(\"never/asked/before.txt\")\n        \
              assert(size.is_none())\n    }}"
         )
     })
@@ -112,17 +126,4 @@ fn at_start_of(source: &str, function: &str, code: impl Fn(&str) -> String) -> S
     let (facts, _) = after_paren.split_once(':').unwrap();
     let (signature, body) = rest.split_once('{').unwrap();
     format!("{before}{signature}{{\n    {}\n{body}", code(facts.trim()))
-}
-
-/// The payload of `Deny` depends on the declaration of the enum. Each field gets a text.
-fn deny_expression(source: &str, marker: &str) -> String {
-    let fields = source
-        .split_once("enum PreDecision")
-        .and_then(|(_, body)| body.split_once("Deny("))
-        .and_then(|(_, rest)| rest.split_once(')'))
-        .map_or(2, |(payload, _)| {
-            payload.split(',').filter(|f| !f.trim().is_empty()).count()
-        });
-    let texts = vec![format!("\"e2e rule {marker}\""); fields];
-    format!("PreDecision::Deny({})", texts.join(", "))
 }

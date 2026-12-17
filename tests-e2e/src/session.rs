@@ -113,8 +113,8 @@ impl<'w> Session<'w> {
     #[track_caller]
     pub fn server(&mut self) -> &mut Mcp {
         if let Channel::Hooks(None) = self.channel {
-            let mut command = self.world.command(&cli::mcp(self.host.id()));
-            command.current_dir(&self.cwd).envs(self.host.env(&self.site("")));
+            let mut command = self.world.server(self.host.id(), &self.cwd);
+            command.envs(self.host.env(&self.site("")));
             let mut server = Mcp::spawn(command);
             server.initialize(crate::mcp::LEGACY[3]);
             self.channel = Channel::Hooks(Some(server));

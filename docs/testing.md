@@ -170,7 +170,7 @@ when this page names a test that does not exist. When you add a test, add it to 
 | SU-4 | `gp01_install::a_symlinked_config_stays_a_symlink` | The lock against a second `setup` at the same time is not tested |
 | SU-5 | `gp01_install::instruction_files_are_never_written` | |
 | SU-6 | `gp01_install::setup_without_a_terminal_needs_yes` | |
-| SU-8 | `gp01_install::codex_hooks_are_trusted_and_count_as_enabled`, `gp01_install::omp_never_touches_pi` | |
+| SU-8 | `gp01_install::codex_hooks_count_as_enabled_and_the_trust_step_is_explained`, `gp01_install::omp_never_touches_pi` | |
 | SU-7 | `gp01_install::list_tells_found_agents_from_missing_ones`, `gp01_install::a_missing_agent_is_skipped` | |
 
 Two constants have tests of their own: `CAPTURE_MAX` (`gp04_execution::endless_output_is_stopped_and_kept`) and `OUTPUT_CAP` as the read
@@ -349,7 +349,7 @@ descriptions are ours. `docs/provenance.md` explains why no test code was copied
 | Entries of version 1; upgrade from version 1 (2 cases) | None. There is no version 1 of this project. Doctor reports the original next to ours |
 | No path of the build machine | `gp11_care::an_upgrade_restores_our_entries_and_leaves_the_rest` |
 | Failed write is rolled back | `gp01_install::a_failed_write_rolls_everything_back` |
-| Codex: hooks count as enabled without the key (2 cases) | `gp01_install::codex_hooks_are_trusted_and_count_as_enabled` |
+| Codex: hooks count as enabled without the key (2 cases) | `gp01_install::codex_hooks_count_as_enabled_and_the_trust_step_is_explained` |
 | Uninstall ends the server | `gp11_care::an_uninstall_answers_and_then_ends` |
 | Pi installed through npm | `gp01_install::list_tells_found_agents_from_missing_ones` for detection in general |
 

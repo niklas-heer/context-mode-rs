@@ -164,7 +164,7 @@ Canonical events: session start, user prompt, before tool, after tool, before co
 | On agents that cannot replace output: `curl`/`wget` or inline HTTP whose body reaches stdout, and Gradle, Maven, sbt builds | deny, name the ctx alternative |
 | Everything else | allow |
 
-- **HK-4** The shell is parsed, not matched with patterns. Wrappers are opened: `sudo`, `env`, `FOO=1 cmd`, `rtk proxy`, `time`, `nice`, `nohup`, `timeout`, `xargs`, `command`, `exec`, `bash -c`, `sh -c`, `eval`, `$( )`, backticks, process substitution, `case`, loops, functions. A heredoc body, a quoted string or a grep pattern that contains `curl` is not a call to curl. A body written to a file, or piped into `head -c N`, `wc`, `grep -c` or a scalar `jq`, does not reach stdout.
+- **HK-4** The shell is parsed, not matched with patterns. Wrappers are opened: `sudo`, `env`, `FOO=1 cmd`, `rtk proxy`, `time`, `nice`, `nohup`, `timeout`, `xargs`, `command`, `exec`, `bash -c`, `sh -c`, `eval`, `$( )`, backticks, process substitution, `case`, loops, functions. A heredoc body, a quoted string or a grep pattern that contains `curl` is not a call to curl. A body written to a file, or piped into `head -c N`, `wc`, `grep -c` or a scalar `jq`, does not reach stdout. `head` and `tail` with more than 1,000 lines or 16 KiB count as printing the whole file.
 - **HK-5** When the command cannot be parsed, a user deny rule that could match wins; otherwise allow.
 - **HK-6** After tool: a result over `REPLACE_TRIGGER` is stored in full. On agents that can replace output, the agent gets an excerpt, the stored size, and the exact `ctx_search` calls (ranked and ordered). Bounded reads, instruction and skill files, errors, non-text results and results that a subagent could not get back stay whole.
 - **HK-7** Lost bet: when the agent pages back most of a replaced output, the same command or file is not replaced again in that session.
@@ -231,7 +231,7 @@ Effects: R replace result, D deny, A ask, W rewrite input, I inject text.
 | Agent | Hook channel | Effects used | Tools | `ctx_execute` is called |
 |---|---|---|---|---|
 | Claude Code | settings or plugin hooks | R D A I | MCP | `mcp__context-mode-rs__ctx_execute` |
-| Codex | `$CODEX_HOME/hooks.json` with trust entries | D W I (R for MCP results) | MCP | `mcp__context_mode_rs__ctx_execute` |
+| Codex | `$CODEX_HOME/hooks.json`. Setup explains how the user trusts them in Codex and never does it for them | D W I (R for MCP results) | MCP | `mcp__context_mode_rs__ctx_execute` |
 | Gemini CLI | extension hooks | R D I | MCP | `mcp_context-mode-rs_ctx_execute` |
 | Qwen Code | extension hooks | D A I | MCP | `mcp__context-mode-rs__ctx_execute` |
 | Copilot CLI | `~/.copilot/hooks/context-mode-rs.json` | R D I | MCP | `context-mode-rs-ctx_execute` |

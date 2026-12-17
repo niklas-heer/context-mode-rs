@@ -159,7 +159,10 @@ fn url(fields: &Map<String, Value>) -> String {
         let words = fields.get("prompt")?.as_str()?.split_whitespace();
         words
             .map(|w| w.trim_matches(|c: char| "<>()[]\"'`,;".contains(c)))
-            .find(|w| w.starts_with("https://") || w.starts_with("http://"))
+            .find(|w| {
+                let scheme = w.split_once("://").map(|(scheme, _)| scheme.to_ascii_lowercase());
+                matches!(scheme.as_deref(), Some("http" | "https"))
+            })
     };
     text(fields, &["url"])
         .or_else(first)

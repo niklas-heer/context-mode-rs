@@ -124,6 +124,20 @@ impl World {
         command
     }
 
+    /// Our MCP server as `agent` starts it for the project in `dir`.
+    pub fn server(&self, agent: &str, dir: &Path) -> Command {
+        let mut args = cli::mcp(agent);
+        if agent == "vscode" {
+            args.extend(["--workspace".to_owned(), dir.display().to_string()]);
+        }
+        let mut command = self.command(&args);
+        command.current_dir(dir);
+        if agent == "claude-code" {
+            command.env("CLAUDE_PROJECT_DIR", dir);
+        }
+        command
+    }
+
     /// Gives `command` this world's environment and nothing else.
     pub fn isolate(&self, command: &mut Command) {
         command.env_clear().envs(&self.env).current_dir(&self.project);

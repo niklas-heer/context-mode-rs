@@ -305,7 +305,12 @@ impl Maker<'_> {
     }
 
     fn server_entry(&self, kind: Option<&str>, defaults: Value) -> Entry {
-        let fixed = json!({"command": self.program, "args": ["mcp", "--agent", self.agent.as_str()]});
+        let mut args = vec!["mcp", "--agent", self.agent.as_str()];
+        // VS Code starts a user-level server in the home directory. It fills in this variable.
+        if self.agent == AgentId::VsCode {
+            args.extend(["--workspace", "${workspaceFolder}"]);
+        }
+        let fixed = json!({"command": self.program, "args": args});
         let mut entry = Entry::new(json!({}), defaults);
         entry.fixed.extend(kind.map(|k| ("type".to_owned(), json!(k))));
         entry.fixed.extend(Entry::new(fixed, json!({})).fixed);
