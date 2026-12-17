@@ -11,7 +11,7 @@ use tests_e2e::bridge::Bridge;
 use tests_e2e::installed::{Installed, parse_jsonc, scan};
 use tests_e2e::mcp::TOOLS;
 use tests_e2e::proc::{self, Finished};
-use tests_e2e::world::{snapshot, write};
+use tests_e2e::world::{files_below, snapshot, write};
 use tests_e2e::{Host, Mcp, World, binary, cli, need, text};
 
 /// Makes the agent look installed: its directory in the home and its program on `PATH`.
@@ -683,6 +683,43 @@ fn the_installed_hook_replaces_a_large_result() {
             .replaced()
             .contains("mcp__context-mode-rs__ctx_search")
     );
+}
+
+// SU-9: an agent may start the hook, the server and the bridge without our variable
+#[test]
+fn another_data_directory_is_part_of_every_entry() {
+    let mut world = World::new();
+    let elsewhere = world.outside("my data");
+    world.set_env("CONTEXT_MODE_RS_HOME", elsewhere.to_str().unwrap());
+    for host in agents::ALL {
+        pretend(&world, host);
+    }
+    let ids: Vec<_> = agents::ALL.iter().map(|h| h.id()).collect();
+    world.run(&cli::setup(&ids)).ok();
+    world.unset_env("CONTEXT_MODE_RS_HOME");
+    let installed = scan(&world.home);
+    let quoted = elsewhere.to_str().unwrap();
+    for hook in &installed.hooks {
+        assert!(hook.command.contains(quoted), "{hook:?}");
+    }
+    for shim in &installed.shims {
+        assert!(
+            std::fs::read_to_string(shim).unwrap().contains(quoted),
+            "{}",
+            shim.display()
+        );
+    }
+
+    let host = agents::by_id("claude-code");
+    let mut claude = installed.clone();
+    claude
+        .hooks
+        .retain(|h| h.file.starts_with(world.home.join(".claude")));
+    let event = Event::post(Tool::shell("make"), text::log(30_000));
+    let output = run_entry(&world, host, &matching(host, &claude, &event), &event);
+    assert!(host.effect(&event, &output).replace.is_some());
+    assert!(files_below(&elsewhere).iter().any(|f| f.ends_with("context.db")));
+    assert!(!world.home.join(".context-mode-rs").exists());
 }
 
 // docs/bridge.md: a wrong version ends the conversation politely

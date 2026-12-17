@@ -621,6 +621,30 @@ fn a_large_result_is_stored_and_replaced_where_the_agent_allows_it() {
 }
 
 // HK-2, HK-6, Codex row of section 10
+/// Claude Code sends only the start of a long shell output and names a file with all of it.
+#[test]
+fn output_that_claude_code_cut_is_stored_whole() {
+    let world = World::new();
+    let whole = format!("{}error: the last line\n", text::log(60_000));
+    let file = world.home_file(".claude/projects/p/tool-results/b1.txt", &whole);
+    let event = Event::post(Tool::shell("make"), whole.get(..30_000).unwrap());
+    let mut session = Session::new(&world, CLAUDE, "cut");
+    let mut native = session.native(&event).unwrap();
+    native.json["tool_response"]["persistedOutputPath"] = json!(file);
+    native.json["tool_response"]["persistedOutputSize"] = json!(whole.len());
+    let effect = session.fire_native(&event, &native);
+    let shown = effect.replaced();
+    assert!(shown.contains(&whole.len().to_string()), "{shown}");
+    assert!(shown.contains("error: the last line"), "{shown}");
+    // The agent would otherwise add its own note about the file.
+    let result = effect.replaced_result.unwrap();
+    assert!(result.get("persistedOutputPath").is_none(), "{result}");
+
+    // Without the file nobody could get the rest, so the agent's own note about it has to stay.
+    native.json["tool_response"]["persistedOutputPath"] = json!("/nonexistent/b2.txt");
+    session.fire_native(&event, &native).nothing();
+}
+
 #[test]
 fn large_results_of_other_mcp_servers_are_replaced() {
     let original = text::log(30_000);

@@ -8,11 +8,12 @@ belongs to requirement AG-1 and section 10 of [behavior.md](behavior.md). The me
 ## How well each format was checked
 
 "Docs" means the vendor's public documentation. "Source" means the vendor's public repository. "Types" means type definitions that the
-vendor ships. No format was checked with a live model session.
+vendor ships. "Run" means that the agent itself ran with our hooks and our server, while a fake model server on localhost played its model. No
+format was checked with a real model.
 
 | Agent | Checked against | Date | Assumed, not verified |
 |---|---|---|---|
-| Claude Code 2.1.351 | Docs: hooks, permissions, settings, memory, subagents, MCP | 2026-12-17 | The text `<task-notification>` at the start of a prompt that the agent wrote |
+| Claude Code 2.1.351 | Run. Docs: hooks, permissions, settings, memory, subagents, MCP | 2026-12-17 | The text `<task-notification>` at the start of a prompt that the agent wrote |
 | Codex 0.178.0 | Docs: hooks, rules. Source: tag `rust-v0.178.0` | 2026-12-17 | Session id of an MCP server is not in its environment |
 | Gemini CLI | Docs on `main`: hooks, policy engine, tools, configuration | 2026-12-17 | Exit code text in shell output |
 | Qwen Code | Docs on `main`: hooks, settings | 2026-12-17 | Exit code text in shell output |
@@ -80,7 +81,9 @@ Notes:
 
 - **Claude Code** checks the shape of `updatedToolOutput` against the tool. The adapter copies the original result and replaces only its text:
   `stdout` for Bash (and empties `stderr`), `file.content` for Read, `content` for Grep, the text blocks for MCP tools. A failed tool cannot be
-  replaced. Nothing is printed for `PreCompact`, because the agent would take it as instructions for the summary.
+  replaced. Above 30,000 characters of shell output, `stdout` has only the start, and `persistedOutputPath` names a file with all of it. The adapter
+  passes the path on, and the hook reads the file. A replacement drops `persistedOutputPath` and `persistedOutputSize`, because the agent would
+  otherwise add its own preview. Nothing is printed for `PreCompact`, because the agent would take it as instructions for the summary.
 - **Codex** has no field that replaces an MCP result. A reply `{"continue": false, "stopReason": …, "reason": <text>}` puts `reason` in
   place of the result and does not mark it as an error. `decision: "block"` would mark it as an error.
 - **Copilot CLI** denies the call when a `preToolUse` hook ends with a non-zero code, so the exit code is always 0. It drops the output of
@@ -185,6 +188,9 @@ cannot ask, so the agent's own tools keep working and the agent applies its own 
 | ZCode | `~/.zcode/cli/config.json`, `zcode.json`, `.zcode/config.json` | `permission.disallowedTools` (deny) |
 | OpenCode | `opencode.json` and `opencode.jsonc` in `~/.config/opencode` and the project | `permission` |
 | Copilot CLI, Pi, OMP | none | These agents have no file with deny or ask rules |
+
+OpenCode lets a project override the user. Our own tools do not: the rules of the user's files and of the project's files are read separately and all
+apply.
 
 A missing file is fine. A file that exists and cannot be read or parsed is an error, and our tools then refuse to run code.
 
