@@ -214,6 +214,7 @@ import socket
 for kind in (socket.SOCK_DGRAM, socket.SOCK_DGRAM | socket.SOCK_CLOEXEC, socket.SOCK_RAW):
     try:
         a, b = socket.socketpair(socket.AF_UNIX, kind)
+        print('pair')
         a.sendto(b'x', '{}')
         print('sent')
     except OSError:
@@ -228,7 +229,10 @@ for kind in (socket.SOCK_STREAM, socket.SOCK_SEQPACKET):
     for tier in TIERS {
         if w.offers(tier) {
             let out = w.run(tier, request(Language::Python, &code));
-            assert_eq!(out.stdout, "b'x'\nb'x'\n", "{tier:?}: {out:?}");
+            assert!(out.stdout.ends_with("b'x'\nb'x'\n"), "{tier:?}: {out:?}");
+            assert!(!out.stdout.contains("sent"), "{tier:?}: {out:?}");
+            // This tier works on kernels whose Landlock does not stop the sending, so there must be no pair.
+            assert!(tier == Tier::Bwrap || !out.stdout.contains("pair"), "{out:?}");
             assert!(host.recv(&mut [0; 4]).is_err(), "{tier:?}");
         }
     }
