@@ -1,0 +1,15 @@
+thread 'compactor-2' panicked at storage/src/segment.rs:311:37:
+attempt to subtract with overflow
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+   1: core::panicking::panic_fmt
+   2: core::panicking::panic_const::panic_const_sub_overflow
+   3: heron_storage::segment::Segment::reclaimable_bytes
+             at ./storage/src/segment.rs:311:37
+   4: heron_storage::compaction::Compactor::pick_victims
+             at ./storage/src/compaction.rs:142:30
+   5: heron_storage::compaction::Compactor::run
+             at ./storage/src/compaction.rs:88:24
+   6: std::thread::Builder::spawn_unchecked_
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+ERROR heron::supervisor: compactor thread died, writes continue without compaction

@@ -1,0 +1,10 @@
+[ 71%] Building CXX object src/CMakeFiles/seismo.dir/fft/plan.cpp.o
+[ 74%] Building CXX object src/CMakeFiles/seismo.dir/io/miniseed.cpp.o
+[ 80%] Linking CXX executable ../bin/seismo
+/usr/bin/ld: CMakeFiles/seismo.dir/fft/plan.cpp.o: in function `SpectralPlan::execute(float const*, std::complex<float>*)':
+plan.cpp:(.text+0x1c4): undefined reference to `fftwf_execute_dft_r2c'
+/usr/bin/ld: plan.cpp:(.text+0x2f0): undefined reference to `fftwf_plan_dft_r2c_1d'
+collect2: error: ld returned 1 exit status
+gmake[2]: *** [src/CMakeFiles/seismo.dir/build.make:212: ../bin/seismo] Error 1
+gmake[1]: *** [CMakeFiles/Makefile2:104: src/CMakeFiles/seismo.dir/all] Error 2
+gmake: *** [Makefile:136: all] Error 2

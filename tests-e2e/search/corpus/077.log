@@ -1,0 +1,8 @@
+openat(AT_FDCWD, "/etc/quill/quill.toml", O_RDONLY|O_CLOEXEC) = -1 ENOENT (No such file or directory)
+openat(AT_FDCWD, "/home/vera/.config/quill/quill.toml", O_RDONLY|O_CLOEXEC) = 5
+read(5, "[spellcheck]\nlanguages = [\"en_GB"..., 4096) = 211
+openat(AT_FDCWD, "/usr/share/hunspell/en_GB.dic", O_RDONLY) = -1 EACCES (Permission denied)
+write(2, "quill: spellcheck disabled\n", 27) = 27
+futex(0x7f1c2a0008c8, FUTEX_WAIT_PRIVATE, 2, NULL) = ? ERESTARTSYS (To be restarted if SA_RESTART is set)
+--- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=1, si_uid=0} ---
++++ killed by SIGTERM +++

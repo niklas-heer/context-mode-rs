@@ -1,0 +1,18 @@
+[
+  {
+    "eventTime": "2026-11-05T22:14:09Z",
+    "eventName": "DisableKeyRotation",
+    "actor": { "type": "service-account", "id": "ci-publisher" },
+    "sourceIp": "198.51.100.23",
+    "outcome": "DENIED",
+    "reason": "missing permission kms.keys.update"
+  },
+  {
+    "eventTime": "2026-11-05T22:16:51Z",
+    "eventName": "CreateAccessGrant",
+    "actor": { "type": "user", "id": "m.okafor" },
+    "sourceIp": "192.0.2.77",
+    "outcome": "SUCCESS",
+    "grant": { "role": "warehouse.viewer", "expiresAt": "2026-11-12T00:00:00Z" }
+  }
+]

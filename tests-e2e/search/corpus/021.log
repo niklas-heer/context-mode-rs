@@ -1,0 +1,7 @@
+Unhandled exception. System.InvalidOperationException: Collection was modified; enumeration operation may not execute.
+   at System.Collections.Generic.List`1.Enumerator.MoveNext()
+   at Quarry.Pricing.DiscountEngine.ApplyCoupons(Basket basket) in /src/Quarry.Pricing/DiscountEngine.cs:line 119
+   at Quarry.Pricing.DiscountEngine.Evaluate(Basket basket) in /src/Quarry.Pricing/DiscountEngine.cs:line 52
+   at Quarry.Web.CheckoutHandler.HandleAsync(CheckoutCommand command) in /src/Quarry.Web/CheckoutHandler.cs:line 83
+   at Quarry.Web.Program.<Main>$(String[] args) in /src/Quarry.Web/Program.cs:line 41
+Aborted (core dumped)

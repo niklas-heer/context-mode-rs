@@ -1,0 +1,19 @@
+diff --git a/lantern/render/glyph_cache.c b/lantern/render/glyph_cache.c
+index 4c0a9f2..b71e6d3 100644
+--- a/lantern/render/glyph_cache.c
++++ b/lantern/render/glyph_cache.c
+@@ -201,9 +201,14 @@ static int atlas_reserve(struct atlas *a, int w, int h)
+-	if (a->shelf_x + w > a->width)
+-		return atlas_grow(a);
++	if (a->shelf_x + w > a->width) {
++		a->shelf_y += a->shelf_h;
++		a->shelf_x = 0;
++		a->shelf_h = 0;
++	}
++	if (a->shelf_y + h > a->height)
++		return atlas_evict_lru(a);
+ 	a->shelf_h = MAX(a->shelf_h, h);
+@@ -340,6 +345,7 @@ void glyph_cache_destroy(struct glyph_cache *gc)
+ 	hb_font_destroy(gc->font);
++	free(gc->kerning_pairs);
+ 	free(gc);

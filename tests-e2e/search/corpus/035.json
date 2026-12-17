@@ -1,0 +1,31 @@
+{
+  "apiVersion": "v1",
+  "kind": "Pod",
+  "metadata": {
+    "name": "invoice-renderer-6d9f7c5b8-x2x7q",
+    "namespace": "finance",
+    "labels": { "app": "invoice-renderer", "track": "canary" }
+  },
+  "spec": {
+    "nodeName": "worker-eu-14",
+    "containers": [
+      {
+        "name": "renderer",
+        "image": "registry.example.com/finance/invoice-renderer:2026.11.3",
+        "resources": { "limits": { "memory": "512Mi", "cpu": "750m" } }
+      }
+    ]
+  },
+  "status": {
+    "phase": "Running",
+    "containerStatuses": [
+      {
+        "name": "renderer",
+        "ready": false,
+        "restartCount": 17,
+        "state": { "waiting": { "reason": "CrashLoopBackOff", "message": "back-off 5m0s restarting failed container" } },
+        "lastState": { "terminated": { "exitCode": 137, "reason": "OOMKilled" } }
+      }
+    ]
+  }
+}

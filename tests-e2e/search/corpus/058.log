@@ -1,0 +1,17 @@
+commit 5f90c3e
+    Split the monolithic importer
+
+ docs/importer.md                        |   46 ++
+ importer/mod.rs                         |  912 ---------------------------
+ importer/csv_dialect.rs                 |  188 ++++++
+ importer/encoding_guess.rs              |  143 +++++
+ importer/progress_bar.rs                |   71 +++
+ tests/data/windows1252_umlauts.csv      |    9 +
+ 6 files changed, 457 insertions(+), 912 deletions(-)
+
+commit 91d04ab
+    Speed up encoding detection for huge files
+
+ importer/mod.rs                         |   31 +-
+ benches/encoding.rs                     |   58 ++
+ 2 files changed, 80 insertions(+), 9 deletions(-)

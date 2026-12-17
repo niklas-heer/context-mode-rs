@@ -1,0 +1,21 @@
+============================= test session starts ==============================
+platform linux -- Python 3.13.2, pytest-8.4.1, pluggy-1.6.0
+rootdir: /work/cashbook
+collected 218 items
+
+tests/test_currency.py ..............................                    [ 13%]
+tests/test_invoice.py ...............F........                           [ 25%]
+
+=================================== FAILURES ===================================
+_________________________ test_invoice_rounding_half_even ______________________
+
+    def test_invoice_rounding_half_even():
+        invoice = Invoice(lines=[Line("2.675", qty=1), Line("2.665", qty=1)])
+>       assert invoice.total() == Decimal("5.34")
+E       AssertionError: assert Decimal('5.35') == Decimal('5.34')
+E        +  where Decimal('5.35') = total()
+
+tests/test_invoice.py:88: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_invoice.py::test_invoice_rounding_half_even - AssertionError: assert Decimal('5.35') == Decimal('5.34')
+======================== 1 failed, 217 passed in 12.64s ========================

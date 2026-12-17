@@ -1,0 +1,10 @@
+[91827.104312] renderd invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
+[91827.104330] CPU: 3 UID: 1001 PID: 22817 Comm: renderd Not tainted 6.12.4 #1
+[91827.104391] Mem-Info:
+[91827.104395] active_anon:3811204 inactive_anon:118822 isolated_anon:0
+[91827.104455] Tasks state (memory values in pages):
+[91827.104456] [  pid  ]   uid  tgid total_vm      rss pgtables_bytes swapents oom_score_adj name
+[91827.104502] [  22817]  1001 22817  4998231  3702118 30261248        0             0 renderd
+[91827.104511] oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=tiles.slice,task=renderd,pid=22817,uid=1001
+[91827.104560] Memory cgroup out of memory: Killed process 22817 (renderd) total-vm:19992924kB, anon-rss:14808472kB, file-rss:0kB
+[91828.001204] oom_reaper: reaped process 22817 (renderd), now anon-rss:0kB

@@ -1,0 +1,8 @@
+2026-11-01 06:00:02 INFO  Nachtlauf gestartet, 18 Mandanten
+2026-11-01 06:00:09 INFO  Mandant 04: 1.204 Buchungssätze übertragen
+2026-11-01 06:00:31 WARN  Mandant 07: Umsatzsteuer-Identnummer fehlt, Rechnung 2026-5531 wird zurückgestellt
+2026-11-01 06:01:12 FEHLER Mandant 11: Verbindung zur Gegenstelle abgebrochen (Zeitüberschreitung nach 30 s)
+2026-11-01 06:01:12 INFO  Mandant 11: neuer Versuch in 5 Minuten
+2026-11-01 06:06:20 INFO  Mandant 11: 388 Buchungssätze übertragen
+2026-11-01 06:07:44 FEHLER Mandant 15: Zugriff auf Verzeichnis /daten/eingang/15 verweigert
+2026-11-01 06:08:01 INFO  Nachtlauf beendet, 1 Mandant unvollständig

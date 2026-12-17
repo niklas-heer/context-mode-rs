@@ -1,0 +1,8 @@
+[10:14] noor: did anyone change the espresso machine wifi?? the kiosk cannot print receipts anymore
+[10:15] felix: that printer sits on the guest VLAN since yesterday, facilities moved it
+[10:16] noor: ahh. so bonjour discovery doesn't cross over
+[10:18] felix: right. quick hack: static address 10.30.7.44 in the kiosk settings, port 9100
+[10:21] noor: works, receipts are coming out. thank you!!
+[10:22] felix: I'll ask for an mDNS reflector so we don't need the hack
+[11:40] amara: unrelated, who owns the loyalty card reader? it beeps but the points never show up
+[11:42] noor: that's the batch job, points land overnight

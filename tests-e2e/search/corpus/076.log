@@ -1,0 +1,10 @@
+12:40:17 up 63 days,  4:09,  2 users,  load average: 14.82, 13.97, 9.41
+Tasks: 311 total,   9 running, 300 sleeping,   0 stopped,   2 zombie
+%Cpu(s): 12.1 us, 61.7 sy,  0.0 ni,  4.4 id, 21.3 wa,  0.0 hi,  0.5 si
+MiB Mem :  32011.4 total,    402.2 free,  29871.6 used,   1737.6 buff/cache
+
+    PID USER      PR  NI    VIRT    RES  S  %CPU  %MEM     TIME+ COMMAND
+   1873 root      20   0       0      0  D  88.4   0.0 190:22.10 btrfs-transaction
+  40211 media     20   0 9120344   6.1g  R  71.0  19.6  44:18.73 photoprism
+  40990 media     20   0 1822104 410220  R  55.2   1.3   9:02.15 exiftool
+    912 root      20   0  412332  30112  S   2.1   0.1  12:44.90 smartd

@@ -1,0 +1,22 @@
+Terraform used the selected providers to generate the following execution plan.
+Resource actions are indicated with the following symbols:
+  + create
+  ~ update in-place
+-/+ destroy and then create replacement
+
+  # module.edge.aws_lb_listener.public will be updated in-place
+  ~ resource "aws_lb_listener" "public" {
+      ~ ssl_policy = "ELBSecurityPolicy-2016-08" -> "ELBSecurityPolicy-TLS13-1-2-2021-06"
+    }
+
+  # module.store.aws_db_instance.replica must be replaced
+-/+ resource "aws_db_instance" "replica" {
+      ~ engine_version    = "15.8" -> "16.4"
+      ~ availability_zone = "eu-central-1a" -> "eu-central-1c" # forces replacement
+    }
+
+Plan: 1 to add, 1 to change, 1 to destroy.
+
+Warning: Argument is deprecated
+  on modules/edge/main.tf line 41, in resource "aws_lb" "edge":
+Note: You didn't use the -out option to save this plan.

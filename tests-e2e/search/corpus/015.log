@@ -1,0 +1,20 @@
+Randomized with seed 40917
+
+Membership
+  #renew
+    extends the expiry date by one year
+    does not renew a suspended membership (FAILED - 1)
+
+Failures:
+
+  1) Membership#renew does not renew a suspended membership
+     Failure/Error: expect { membership.renew! }.to raise_error(Membership::Suspended)
+       expected Membership::Suspended but nothing was raised
+     # ./spec/models/membership_spec.rb:37:in `block (3 levels) in <top (required)>'
+
+Finished in 3.41 seconds (files took 2.2 seconds to load)
+58 examples, 1 failure
+
+Failed examples:
+
+rspec ./spec/models/membership_spec.rb:36 # Membership#renew does not renew a suspended membership

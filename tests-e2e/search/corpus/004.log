@@ -1,0 +1,20 @@
+> Task :app:mergeDebugResources
+> Task :app:processDebugManifest
+> Task :app:compileDebugKotlin
+w: file:///work/kite/app/src/main/java/org/kite/map/TileView.kt:88:13 Parameter 'zoom' is never used
+> Task :app:checkDebugDuplicateClasses FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':app:checkDebugDuplicateClasses'.
+> A failure occurred while executing com.android.build.gradle.internal.tasks.CheckDuplicatesRunnable
+   > Duplicate class org.kite.geo.BoundingBox found in modules geo-core-2.1.jar and geo-legacy-1.9.jar
+     Duplicate class org.kite.geo.Projection found in modules geo-core-2.1.jar and geo-legacy-1.9.jar
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --scan to get full insights.
+
+BUILD FAILED in 1m 14s
+212 actionable tasks: 37 executed, 175 up-to-date

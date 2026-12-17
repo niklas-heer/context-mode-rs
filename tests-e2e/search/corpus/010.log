@@ -1,0 +1,12 @@
+src/inbox/threadList.tsx(57,18): error TS2345: Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
+  Type 'undefined' is not assignable to type 'string'.
+src/inbox/threadList.tsx(93,7): error TS2741: Property 'onArchive' is missing in type '{ thread: Thread; }' but required in type 'RowProps'.
+src/inbox/useUnreadCount.ts(12,10): error TS2305: Module '"../api/client"' has no exported member 'fetchUnread'.
+src/compose/attachments.ts(140,31): error TS18048: 'file.size' is possibly 'undefined'.
+
+Found 4 errors in 3 files.
+
+Errors  Files
+     2  src/inbox/threadList.tsx:57
+     1  src/inbox/useUnreadCount.ts:12
+     1  src/compose/attachments.ts:140

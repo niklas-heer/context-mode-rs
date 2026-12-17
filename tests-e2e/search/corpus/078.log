@@ -1,0 +1,18 @@
+PLAY [Prepare beehive monitors] ************************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [hive-03]
+ok: [hive-07]
+fatal: [hive-11]: UNREACHABLE! => {"changed": false, "msg": "Failed to connect to the host via ssh: No route to host", "unreachable": true}
+
+TASK [Install the load cell driver] ********************************************
+changed: [hive-03]
+failed: [hive-07] (item=hx711) => {"changed": false, "msg": "No package matching 'hx711-dkms' is available"}
+
+RUNNING HANDLER [restart telemetry] ********************************************
+changed: [hive-03]
+
+PLAY RECAP *********************************************************************
+hive-03 : ok=3 changed=2 unreachable=0 failed=0 skipped=0
+hive-07 : ok=1 changed=0 unreachable=0 failed=1 skipped=0
+hive-11 : ok=0 changed=0 unreachable=1 failed=0 skipped=0

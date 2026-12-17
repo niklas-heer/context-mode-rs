@@ -1,0 +1,12 @@
+panic: assignment to entry in nil map
+
+goroutine 1 [running]:
+github.com/example/tarpit/limits.(*Registry).Override(0xc000112000, {0x5a1f20, 0x9}, 0x3c)
+	/work/tarpit/limits/registry.go:47 +0x5e
+github.com/example/tarpit/cmd.loadOverrides({0xc00001a0f0, 0x1c})
+	/work/tarpit/cmd/root.go:133 +0x2a5
+github.com/example/tarpit/cmd.Execute()
+	/work/tarpit/cmd/root.go:58 +0x1b
+main.main()
+	/work/tarpit/main.go:9 +0xf
+exit status 2

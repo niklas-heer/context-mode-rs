@@ -1,0 +1,35 @@
+{
+  "openapi": "3.1.0",
+  "info": { "title": "Greenhouse control", "version": "2026-09" },
+  "paths": {
+    "/zones/{zoneId}/irrigation": {
+      "put": {
+        "operationId": "setIrrigationSchedule",
+        "summary": "Replace the watering schedule of a zone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/IrrigationSchedule" }
+            }
+          }
+        },
+        "responses": {
+          "204": { "description": "Schedule stored" },
+          "423": { "description": "Zone is locked by a gardener on site" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "IrrigationSchedule": {
+        "type": "object",
+        "required": ["litresPerHour", "windows"],
+        "properties": {
+          "litresPerHour": { "type": "number", "maximum": 90 },
+          "windows": { "type": "array", "items": { "type": "string", "pattern": "^\\d{2}:\\d{2}-\\d{2}:\\d{2}$" } }
+        }
+      }
+    }
+  }
+}

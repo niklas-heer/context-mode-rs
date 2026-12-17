@@ -1,0 +1,15 @@
+groups:
+  - name: ingest
+    rules:
+      - alert: ConsumerLagGrowing
+        expr: deriv(kafka_consumergroup_lag{group="meter-ingest"}[15m]) > 0
+        for: 30m
+        labels: { severity: page, team: metering }
+        annotations:
+          summary: Meter readings are arriving faster than we store them
+          runbook: https://runbooks.example.com/ingest/consumer-lag
+      - alert: CertificateExpiresSoon
+        expr: probe_ssl_earliest_cert_expiry - time() < 86400 * 10
+        labels: { severity: ticket, team: edge }
+        annotations:
+          summary: TLS certificate runs out in less than ten days
