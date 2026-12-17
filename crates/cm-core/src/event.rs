@@ -111,18 +111,28 @@ pub struct ToolOutcome {
     /// The native result, so the adapter can keep its other fields in a replacement.
     pub raw: Value,
     /// Set when the agent shortened the text before its hook ran.
-    pub cut: Option<Cut>,
+    pub cut: Option<Box<Cut>>,
 }
 
 /// Where an agent keeps the whole output of a command whose text it shortened.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cut {
-    /// `None` when the file is not where the agent keeps such files. Its name then proves nothing.
+    /// `None` when the agent names no file, or one where it does not keep such files. Its name then proves nothing.
     pub file: Option<PathBuf>,
-    /// Bytes in the file.
+    /// Bytes in the file, when the agent says it.
     pub size: Option<u64>,
-    /// Bytes at the start of the text that the file replaces.
-    pub shown: usize,
+    /// The part of the text that is also in the file.
+    pub shown: String,
+    pub part: Part,
+    /// Text of the result that is not in the file and belongs behind it.
+    pub rest: String,
+}
+
+/// Which part of a long output an agent shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    Start,
+    End,
 }
 
 /// What the pipeline wants. The adapter lowers it to what the agent supports.

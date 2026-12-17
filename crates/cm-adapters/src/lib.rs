@@ -2,6 +2,7 @@
 
 mod classify;
 mod codex;
+mod cut;
 mod decode;
 mod encode;
 mod files;

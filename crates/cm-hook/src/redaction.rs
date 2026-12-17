@@ -1,6 +1,6 @@
 //! Secrets leave the event before the policy, the journal or the store sees it (HK-12).
 
-use cm_core::event::{ToolCall, ToolKind, ToolOutcome};
+use cm_core::event::{Cut, ToolCall, ToolKind, ToolOutcome};
 use cm_core::policy::Gate;
 use serde_json::Value;
 
@@ -48,7 +48,15 @@ pub(crate) fn outcome(gate: &(impl Gate + ?Sized), kind: &ToolKind, result: &Too
         text_only: result.text_only,
         is_error: result.is_error,
         exit_code: result.exit_code,
-        cut: result.cut.clone(),
+        // The text in it is not redacted, and nothing needs it any more.
+        cut: result.cut.as_ref().map(|cut| {
+            Box::new(Cut {
+                shown: String::new(),
+                rest: String::new(),
+                file: cut.file.clone(),
+                ..**cut
+            })
+        }),
     }
 }
 

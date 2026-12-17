@@ -473,6 +473,23 @@ fn user_rules_also_stop_ctx_execute_and_ctx_batch() {
     );
     batch.has("DENIED");
     server.shell("echo still here").ok().has("still here");
+
+    // A rule may name a link or the file behind it.
+    let world = World::new();
+    world.file("docs/real.md", "the harbour\n");
+    std::os::unix::fs::symlink("docs/real.md", world.project.join("alias.md")).unwrap();
+    for rule in ["Read(./alias.md)", "Read(./docs/real.md)"] {
+        world.home_file(
+            ".claude/settings.json",
+            json!({"permissions": {"deny": [rule]}}).to_string(),
+        );
+        let mut server = Mcp::start(&world, CLAUDE);
+        server
+            .call("ctx_index", json!({"path": "alias.md"}))
+            .error_code("DENIED");
+        let args = json!({"language": "shell", "code": "cat $CTX_FILE", "file": "alias.md"});
+        server.call("ctx_execute", args).error_code("DENIED");
+    }
 }
 
 // EX-11, HK-1c
@@ -649,6 +666,7 @@ fn output_that_claude_code_cut_is_stored_whole() {
         ".claude/projects/p/cut/tool-results/b3.txt",
         whole.replace("\n\n", "\n\nzebra"),
     );
+    let session_of_another = world.home_file(".claude/projects/p/theirs/tool-results/b1.txt", &whole);
     let detour = world
         .home
         .join(".claude/projects/p/../../../notes/tool-results/private.txt");
@@ -659,6 +677,7 @@ fn output_that_claude_code_cut_is_stored_whole() {
             size(&whole),
         ),
         (private, size(&whole)),
+        (session_of_another, size(&whole)),
         (detour, size(&whole)),
         (other, json!(whole.len() + 5)),
         (file.clone(), json!(whole.len() - 1)),
@@ -667,6 +686,59 @@ fn output_that_claude_code_cut_is_stored_whole() {
         native.json["tool_response"]["persistedOutputPath"] = json!(path);
         native.json["tool_response"]["persistedOutputSize"] = size;
         session.fire_native(&event, &native).nothing();
+    }
+}
+
+// HK-6
+/// Pi and OpenCode show the end of a long shell output behind or in front of a note with the name of a file.
+#[test]
+fn output_that_pi_or_opencode_cut_is_stored_whole() {
+    let whole = format!("error: the first line\n{}", text::log(90_000));
+    let shown = whole.get(50_000..).unwrap().trim_end();
+    for id in ["pi", "opencode"] {
+        let world = World::new();
+        let name = if id == "pi" {
+            "pi-bash-1.log"
+        } else {
+            ".local/share/opencode/tool-output/tool_1"
+        };
+        let file = world.home_file(name, &whole);
+        let mut session = Session::new(&world, id, "cut");
+        let mut send = |path: &Path, size: usize| {
+            let path = path.display();
+            let note = format!("[Showing lines 700-900 of 900. Full output: {path}]");
+            let text = if id == "pi" {
+                format!("{shown}\n\n{note}")
+            } else {
+                format!(
+                    "...output truncated...\n\nFull output saved to: {path}\n\n{shown}\n\n<shell_metadata>\ntimeout\n</shell_metadata>"
+                )
+            };
+            let event = Event::post(Tool::shell("make"), text);
+            let mut native = session.native(&event).unwrap();
+            if id == "pi" {
+                native.json["details"] = json!({
+                    "truncation": {"truncated": true, "content": shown, "totalBytes": size},
+                    "fullOutputPath": path.to_string(),
+                });
+            } else {
+                native.json["output"]["metadata"] =
+                    json!({"exit": 0, "truncated": true, "outputPath": path.to_string()});
+            }
+            session.fire_native(&event, &native)
+        };
+        let effect = send(&file, whole.len());
+        let text = effect.replaced();
+        assert!(text.contains("the first line"), "{id}: {text}");
+        // The agent's note is the only way to the rest when the file is not the right one.
+        let other = world.home_file(&format!("{name}2"), whole.replace('a', "b"));
+        for path in [
+            other,
+            world.home_file("elsewhere/x.log", &whole),
+            file.with_file_name("pi-bash-gone"),
+        ] {
+            send(&path, whole.len()).nothing();
+        }
     }
 }
 

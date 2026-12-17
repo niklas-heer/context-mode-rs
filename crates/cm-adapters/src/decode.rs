@@ -12,7 +12,7 @@ use cm_core::{AgentId, Error, Result};
 use serde_json::Value;
 
 use crate::wire::{self, Kind};
-use crate::{classify, codex, outcome, paths, subagent};
+use crate::{classify, codex, cut, outcome, paths, subagent};
 
 pub(crate) fn decode(agent: &AgentProfile, raw: &Value, env: &Env) -> Result<Option<HookEvent>> {
     let Some(wire) = wire::read(agent.id, raw) else {
@@ -39,13 +39,10 @@ pub(crate) fn decode(agent: &AgentProfile, raw: &Value, env: &Env) -> Result<Opt
         Kind::PostTool => {
             let call = call();
             let mut result = outcome::outcome(&wire, &call.kind, outcome::exit_code_of(agent.id));
-            if let ToolKind::Shell { .. } = call.kind {
-                match agent.id {
-                    AgentId::ClaudeCode => result.cut = outcome::cut(raw, &result.raw),
-                    AgentId::Codex => codex::complete(raw, &mut result),
-                    _ => {}
-                }
+            if agent.id == AgentId::Codex && matches!(call.kind, ToolKind::Shell { .. }) {
+                codex::complete(raw, &mut result);
             }
+            result.cut = cut::find(agent.id, raw, &call.kind, &result).map(Box::new);
             Payload::PostTool { call, result }
         }
     };

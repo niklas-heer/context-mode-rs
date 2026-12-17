@@ -5,7 +5,9 @@ use std::io::Read as _;
 use cm_core::Result;
 use cm_core::agent::ReplaceScope;
 use cm_core::consts::{HOOK_INPUT_MAX, OUTPUT_CAP, REPLACE_TRIGGER};
-use cm_core::event::{HookEffects, HookEvent, Payload, Route, ToolCall, ToolKind, ToolOutcome, Verdict};
+use cm_core::event::{
+    HookEffects, HookEvent, Part, Payload, Route, ToolCall, ToolKind, ToolOutcome, Verdict,
+};
 use cm_core::files::open_regular;
 use cm_core::policy::{PostContext, PostDecision};
 use cm_core::store::{EventKind, NewEvent, Store, Usage, WriteBatch};
@@ -215,21 +217,27 @@ impl Hook<'_> {
 }
 
 /// The outcome with the text that the agent left out. `None` when nothing is missing, and when the file cannot be read or
-/// is not the one that the result speaks of: it needs the named size and the same start. The result then stays as it is,
+/// is not the one that the result speaks of: it needs the named size and the text that the agent showed. The result then stays as it is,
 /// because nobody could get the rest back from us.
 fn whole(result: &ToolOutcome) -> Option<ToolOutcome> {
     let cut = result.cut.as_ref()?;
-    let size = cut.size.filter(|size| *size <= HOOK_INPUT_MAX as u64)?;
     let file = open_regular(cut.file.as_deref()?).ok()?;
+    let size = file.metadata().ok()?.len();
+    if size > HOOK_INPUT_MAX as u64 || cut.size.is_some_and(|named| named != size) {
+        return None;
+    }
     let mut bytes = Vec::new();
     file.take(size + 1).read_to_end(&mut bytes).ok()?;
     let mut text = String::from_utf8_lossy(&bytes).into_owned();
-    let (shown, rest) = result.text.split_at_checked(cut.shown)?;
-    // Claude Code leaves out empty lines at the start.
-    if bytes.len() as u64 != size || !text.trim_start().starts_with(shown.trim_start()) {
+    // Agents leave out empty lines at the border.
+    let fits = match cut.part {
+        Part::Start => text.trim_start().starts_with(cut.shown.trim_start()),
+        Part::End => text.trim_end().ends_with(cut.shown.trim_end()),
+    };
+    if bytes.len() as u64 != size || !fits {
         return None;
     }
-    text.push_str(rest);
+    text.push_str(&cut.rest);
     Some(ToolOutcome {
         text,
         cut: None,
