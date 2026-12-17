@@ -1,7 +1,7 @@
 //! Before a tool runs: the user's rules on the original input, then the policy on redacted facts (HK-1b, HK-3).
 
 use cm_core::Result;
-use cm_core::event::{HookEffects, Route, ToolCall, ToolKind, Verdict};
+use cm_core::event::{HookEffects, HookEvent, Payload, Route, ToolCall, ToolKind, Verdict};
 use cm_core::policy::{GateVerdict, PreDecision};
 use cm_core::store::WriteBatch;
 
@@ -28,6 +28,9 @@ impl Hook<'_> {
             GateVerdict::Ask { .. } | GateVerdict::Pass => {}
         }
         let call = redaction::call(&*self.services.policy, call);
+        if call.kind == ToolKind::Question {
+            return self.ask_user(call);
+        }
         let decided = self
             .services
             .policy
@@ -45,6 +48,22 @@ impl Hook<'_> {
             PreDecision::Deny { reason, .. } => Verdict::Deny { reason },
             PreDecision::Ask { reason, .. } => Verdict::Ask { reason },
         }))
+    }
+
+    /// Remember the options, so that the next prompt can be recognised as the answer (HK-10).
+    fn ask_user(&self, call: ToolCall) -> Result<HookEffects> {
+        let clean = HookEvent {
+            payload: Payload::PreTool { call },
+            ..self.event.clone()
+        };
+        let batch = WriteBatch {
+            events: cm_session::journal_rows(self.agent, &clean, None),
+            ..WriteBatch::default()
+        };
+        if !batch.events.is_empty() {
+            self.store()?.commit(&self.ctx, batch)?;
+        }
+        Ok(HookEffects::default())
     }
 
     /// How the caller can get stored text back (HK-8).

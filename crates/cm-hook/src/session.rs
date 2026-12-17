@@ -45,7 +45,7 @@ impl Hook<'_> {
         }
         let text = redaction::text(&*self.services.policy, text);
         let store = self.store()?;
-        if written_by_agent(&text) {
+        if cm_session::is_agent_prompt(&text) {
             let batch = WriteBatch {
                 sources: vec![notice(text)],
                 ..WriteBatch::default()
@@ -55,14 +55,13 @@ impl Hook<'_> {
         }
 
         // Everything is read before the prompt gets its own row, so that the prompt does not find itself.
-        let rows = store.session_events(&self.ctx.session)?;
-        let question = rows.iter().rev().find(|e| e.kind == EventKind::Question);
+        let question = store.latest_event(&self.ctx.session, EventKind::Question, None)?;
         let mut state = String::new();
         let mut recall = (String::new(), Vec::new());
         if self.may_inject() {
             let at_prompt = self.agent.capabilities.compaction == CompactionDelivery::NextPrompt;
             if at_prompt && store.take_compaction_pending(&self.ctx.session)? {
-                state = self.state_block(&rows);
+                state = self.state_block(&store.session_events(&self.ctx.session)?);
             }
             recall = self.recall(&*store, &text)?;
         }
@@ -71,7 +70,7 @@ impl Hook<'_> {
             ..self.event.clone()
         };
         let batch = WriteBatch {
-            events: cm_session::journal_rows(self.agent, &clean, question),
+            events: cm_session::journal_rows(self.agent, &clean, question.as_ref()),
             recalled: recall.1,
             ..WriteBatch::default()
         };
@@ -125,11 +124,7 @@ fn deliver<const N: usize>(written: Result<Committed>, blocks: [String; N]) -> R
     })
 }
 
-/// Agents send notices of finished background work as prompts (HK-10b).
-fn written_by_agent(text: &str) -> bool {
-    text.trim_start().starts_with("<task-notification>")
-}
-
+/// The source for a prompt that the agent wrote, such as a notice of finished background work (HK-10b).
 fn notice(text: String) -> NewSource {
     let line = text
         .lines()

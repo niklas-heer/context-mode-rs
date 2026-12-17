@@ -20,7 +20,7 @@ use cm_core::event::{
 };
 use cm_core::fakes::FakePolicy;
 use cm_core::policy::{GateVerdict, PostDecision, PreDecision};
-use cm_core::store::{Filter, SourceId, Store as _};
+use cm_core::store::{EventKind, Filter, SourceId, Store as _};
 use serde_json::json;
 
 use world::{ALL, LostBets, NoStores, PlainAdapter, Spy, World, agent, outcome, own, read, shell};
@@ -184,13 +184,60 @@ fn our_own_tools_pass_and_destructive_ones_ask() {
 
 /// HK-11: an allowed call without a recording opens no store.
 #[test]
-fn the_store_opens_only_when_there_is_something_to_write() {
+fn an_allowed_call_does_not_open_the_store() {
     let mut world = World::new(agent(ClaudeCode, ALL), Spy::default());
     let stores = Arc::new(NoStores::default());
     world.services.stores = Arc::<NoStores>::clone(&stores);
     assert_eq!(world.before(shell("ls")), Verdict::Continue);
-    assert_eq!(world.after(read("a.txt", false), "small"), Verdict::Continue);
     assert_eq!(*stores.0.lock().unwrap(), 0);
+}
+
+/// CS-3: a success is journalled only when it closes an open error of the same call.
+#[test]
+fn a_success_closes_the_error_of_the_same_call_once() {
+    let world = World::new(agent(ClaudeCode, ALL), Spy::default());
+    let rows = || {
+        let rows = world.store().session_events(&world.ctx().session).unwrap();
+        rows.iter().map(|e| (e.kind, e.ok)).collect::<Vec<_>>()
+    };
+    world.after(read("a.txt", false), "fine");
+    assert_eq!(rows(), []);
+    let failed = ToolOutcome {
+        is_error: true,
+        ..outcome("no such file")
+    };
+    world.after_in(None, read("a.txt", false), failed);
+    world.after(read("b.txt", false), "another file");
+    world.after(read("a.txt", false), "fine");
+    world.after(read("a.txt", false), "fine again");
+    assert_eq!(
+        rows(),
+        [(EventKind::ToolError, false), (EventKind::ToolError, true)]
+    );
+}
+
+/// HK-10: a question is remembered, and a prompt that repeats an option is the decision.
+#[test]
+fn a_prompt_that_repeats_an_offered_option_is_a_decision() {
+    let world = World::new(agent(ClaudeCode, ALL), Spy::default());
+    let question = ToolCall {
+        host_name: "AskUserQuestion".to_owned(),
+        kind: ToolKind::Question,
+        input: json!({"questions": [{"question": "Which database?",
+            "options": [{"label": "SQLite"}, {"label": "Postgres"}]}]}),
+    };
+    assert_eq!(world.before(question), Verdict::Continue);
+    world
+        .handle(&world.event(Payload::Prompt {
+            text: "sqlite".to_owned(),
+        }))
+        .unwrap();
+    let decision = world
+        .store()
+        .latest_event(&world.ctx().session, EventKind::Decision, None)
+        .unwrap()
+        .unwrap();
+    assert!(decision.body.contains("SQLite"), "{}", decision.body);
 }
 
 /// PO-5: a recording is kept, and a broken store does not change the decision.

@@ -338,6 +338,11 @@ pub trait Store: Send + Sync {
     /// Exact text from a byte offset, cut on a code-point border. Counts toward lost bets.
     fn read(&self, ctx: &RequestCtx, source: SourceId, offset: u64, max: usize) -> Result<TextPage>;
 
+    /// The whole text, for our own processing. Does not count toward lost bets.
+    fn text(&self, ctx: &RequestCtx, source: SourceId) -> Result<String> {
+        self.read(ctx, source, 0, usize::MAX).map(|page| page.text)
+    }
+
     /// Sources and journal rows after `after`, oldest first.
     fn timeline(
         &self,
@@ -351,6 +356,15 @@ pub trait Store: Send + Sync {
 
     /// All rows of one session in `seq` order. `session` may differ from the one in `ctx`.
     fn session_events(&self, session: &SessionId) -> Result<Vec<Event>>;
+
+    /// The newest row of a kind in a session, optionally with one key.
+    fn latest_event(&self, session: &SessionId, kind: EventKind, key: Option<&str>) -> Result<Option<Event>> {
+        let rows = self.session_events(session)?;
+        Ok(rows
+            .into_iter()
+            .rev()
+            .find(|e| e.kind == kind && key.is_none_or(|k| e.key == k)))
+    }
 
     /// Journal rows that fit `query`, best first.
     fn search_events(

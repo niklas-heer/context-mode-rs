@@ -29,6 +29,15 @@ impl Hook<'_> {
         let Payload::PostTool { call, result } = &clean.payload else {
             return Ok(HookEffects::default());
         };
+        // A success closes an earlier error of the same call (CS-3). Other successes are too many to journal.
+        if let Some(row) = cm_session::resolving_row(&clean) {
+            let open = self
+                .store()?
+                .latest_event(&self.ctx.session, row.kind, Some(&row.key))?;
+            if open.is_some_and(|e| !e.ok) {
+                batch.events.push(row);
+            }
+        }
         // An edit repeats what the model wrote, and an answer belongs to the model as it is.
         let large = result.text.len() > REPLACE_TRIGGER
             && !matches!(call.kind, ToolKind::Edit { .. } | ToolKind::Question);

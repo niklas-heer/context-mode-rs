@@ -152,7 +152,7 @@ pub fn run(call: &Call<'_>, args: &Args<'_>) -> Result<ToolReply> {
     if let Some(name) = args.filled("source")? {
         let store = call.store()?;
         let (id, _) = call.find(store.as_ref(), name, None)?;
-        request.exec.source = Some(store.read(call.ctx, id, 0, usize::MAX)?.text);
+        request.exec.source = Some(store.text(call.ctx, id)?);
     }
     let code = request.exec.code.clone();
     let language = request.exec.language;
