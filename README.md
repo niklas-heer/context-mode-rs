@@ -1,60 +1,68 @@
 # context-mode-rs
 
-> **Stopped on 2026-12-17.** This was an experiment, and it is finished. Runs with real models showed that Claude Code and Codex
-> already shorten long tool output well enough. Neither this tool nor the original saved money on most tasks, and one sentence in
-> `AGENTS.md` about filtering long output did about as well as either. The measurements are in
-> [docs/benchmarks.md](docs/benchmarks.md#with-a-real-model). The sandbox, the shell parser, redaction and policy replay may be
-> useful elsewhere.
+> **Archived experiment (stopped on 2026-12-17).** We stopped work on this prototype. This repository stays public as an archive of the code and measurements. See [the stop decision](decisions/2026-12-17_222535526_stop-the-prototype.md).
 
-Coding agents fill their context window, the text a model can see at once, with long tool output. context-mode-rs stores that output in a
-local SQLite database. The agent gets the part it needs and an exact way to read the rest.
+`context-mode-rs` is a clean-room Rust rebuild of [mksglu/context-mode](https://github.com/mksglu/context-mode). That Node.js tool keeps long tool output out of a coding agent's context window (the text a model can see at once). We built a single Linux binary from public documentation and used none of the original project's code ([provenance rules](docs/provenance.md)).
 
-This is a prototype for Linux: one Rust program for eleven coding agents, without Node.js. It rebuilds the behavior of
-[context-mode](https://github.com/mksglu/context-mode) from its public documentation and uses none of its code
-([rules and sources](docs/provenance.md)).
+## Findings
+
+Real-model runs showed that today's Claude Code and Codex already shorten long output well enough on their own. Neither this tool nor the original saved money on most tasks. One sentence in `AGENTS.md` telling the model to filter long output did about as well:
+
+- **Claude Code (Sonnet 5.5):** None of the four tasks got cheaper with our tool. Finding failures in a 470 KB log cost $0.053 with it versus $0.052 without. Reviewing eight commit diffs cost $0.174 versus $0.137. Claude Code already saves output over 30 KB to a file, and the model filters output by itself.
+- **Codex short tasks:** Either tool made short tasks 50% to 100% more expensive. Their instructions and tool list add about 10,000 uncached tokens.
+- **Codex long session and deploy check:** Codex does not report dollar prices, so we measured weighted price units. In a session with eleven outputs of up to 15 KB, the original saved 56% (29.9k versus 67.6k). One sentence in `AGENTS.md` lowered the cost to 39.0k with no tool. That sentence also fixed missed warnings on the deploy task (4 of 4 runs caught the warning, up from 3 of 6).
+
+Full tables and setup details are in [docs/benchmarks.md](docs/benchmarks.md#with-a-real-model) and [Against the original, and with Codex](docs/benchmarks.md#against-the-original-and-with-codex).
+
+## Reusable parts
+
+The full tool is archived, but four parts of the codebase may be useful in other Rust projects:
+
+- **Linux sandbox** ([crates/cm-sandbox/src/linux/](crates/cm-sandbox/src/linux/)): Isolates commands with `bubblewrap` (`bwrap`), Linux Landlock (`landlock.rs`), and seccomp (`seccomp.rs`), using no `unsafe` Rust. Writes go to a temporary overlay and vanish on exit. When writes are allowed, `protect.rs` keeps `.git` and agent config directories read-only.
+- **Shell-command parser** ([crates/cm-policy/src/shell/](crates/cm-policy/src/shell/)): Parses shell commands into structured calls, including wrappers, substitutions, and function bodies. It extracts arguments, file reads and writes, and HTTP hosts so policy rules inspect parsed facts instead of raw text.
+- **Secret redaction** ([crates/cm-policy/src/redact.rs](crates/cm-policy/src/redact.rs)): Scans text in one pass without regular expressions and replaces known tokens with `[redacted:<kind>]`. Hooks call it through [crates/cm-hook/src/redaction.rs](crates/cm-hook/src/redaction.rs) before text reaches the policy, journal, or database.
+- **Morrow policies and replay** ([crates/cm-policy/src/](crates/cm-policy/src/)): Runs rules written in [Morrow](https://morrow-lang.org/), a small scripting language (`engine.rs`, `runner.rs`). It records redacted decisions and replays them against an edited policy (`library.rs`) to preview changes before activation.
 
 ## What it does
 
-- **Shortens results.** A hook is a command that an agent starts before and after each of its tool calls. After the call, our hook stores the
-  full result and hands the agent an excerpt with the calls that find or read the rest.
-- **Runs code in a sandbox.** `ctx_execute` and `ctx_batch` run model-written code without network access, without your home directory, and on
-  a copy of the project whose changes are dropped.
-- **Searches.** `ctx_search` finds stored text by words, parts of identifiers and misspelled words, also in Chinese, Japanese and Korean.
-- **Remembers the session.** After the agent compacts its context, it gets back the goal, decisions, open errors and changed files.
-- **Lets you change the rules and see the effect first.** [Morrow](https://morrow-lang.org/) scripts decide what is blocked, shortened or
-  redacted. Each decision is recorded. `policy impact` shows which recorded decisions your edit would change.
+`context-mode-rs` runs as a local MCP (Model Context Protocol) server and as agent hooks. A hook is a command that a coding agent runs before and after each tool call.
 
-Agents: Claude Code, Codex, Gemini CLI, Qwen Code, Copilot CLI, VS Code, Kiro, Z Code, Pi, OMP and OpenCode.
+- **Shortens tool output:** After a tool call, the hook saves the full output in a local SQLite database. It returns a short excerpt with calls to search or read the rest.
+- **Sandboxes model-written code:** `ctx_execute` and `ctx_batch` run code with no network and no home directory. Writes go to an overlay copy of the project and vanish on exit.
+- **Searches stored text:** `ctx_search` matches words, identifier parts, and typos across stored output, including Chinese, Japanese, and Korean text.
+- **Restores session state:** After an agent compacts its context window, the hook returns the session goal, decisions, open errors, and changed files.
+- **Supports editable policies:** Policy scripts decide what to block, shorten, or redact. The tool records each decision, and `policy impact` shows which recorded decisions an edit would change.
+
+Supported agent formats: Claude Code, Codex, Gemini CLI, Qwen Code, Copilot CLI, VS Code, Kiro, Z Code, Pi, OMP, and OpenCode.
 
 ## Try it
 
-You need Rust 1.100 and, for the full sandbox, `bubblewrap`.
+Requires Linux, Rust 1.100, and `bubblewrap` for the full sandbox.
 
 ```sh
 cargo build --release
 install -Dm755 target/release/context-mode-rs ~/.local/bin/context-mode-rs
 
-context-mode-rs setup --list       # which agents are on this machine
-context-mode-rs setup --dry-run    # what would change, writes nothing
-context-mode-rs setup              # writes the entries after you agree
-context-mode-rs doctor             # checks the result
-context-mode-rs setup --remove     # takes only our entries out again
+context-mode-rs setup --list       # list detected agents
+context-mode-rs setup --dry-run    # show planned config changes
+context-mode-rs setup              # write entries after confirmation
+context-mode-rs doctor             # check the setup
+context-mode-rs setup --remove     # remove only our entries
 ```
 
-Stored output, recordings and settings are in `~/.context-mode-rs`.
+Stored output, recordings, and settings live in `~/.context-mode-rs`.
 
-## Change the rules
+To edit and check policy rules before activating them:
 
 ```sh
-context-mode-rs policy init my.mr        # the built-in rules as a file to edit
-context-mode-rs policy check my.mr       # compiles it and runs its tests
-context-mode-rs policy impact my.mr      # recorded decisions that would change
-context-mode-rs policy activate my.mr    # use it from now on
-context-mode-rs policy rollback          # back to the rules before
+context-mode-rs policy init my.mr        # export the built-in policy
+context-mode-rs policy check my.mr       # compile and run its tests
+context-mode-rs policy impact my.mr      # show recorded decisions that would change
+context-mode-rs policy activate my.mr    # switch to the new policy
+context-mode-rs policy rollback          # revert to the previous policy
 ```
 
-A policy cannot switch off the fixed protections: your agent's own deny rules, the limits of the sandbox, and the redaction of known kinds of
-secrets. Network access and lasting writes in the sandbox also need a line in `~/.context-mode-rs/config.toml`, which a project cannot set:
+A policy cannot disable fixed protections: the agent's own deny rules, sandbox boundaries, and built-in secret redaction. Allowing network access or lasting writes in the sandbox also requires opting in inside `~/.context-mode-rs/config.toml` (a project cannot set these):
 
 ```toml
 [sandbox]
@@ -64,7 +72,7 @@ allow_write = true
 
 ## Speed
 
-Both programs ran in random order on the same laptop, with other programs running. These are medians with 20,000 stored sections:
+Both programs ran in random order on the same laptop with other programs running. These are medians with 20,000 stored sections:
 
 | What | context-mode 2.2.21 | context-mode-rs |
 |---|--:|--:|
@@ -76,35 +84,31 @@ Both programs ran in random order on the same laptop, with other programs runnin
 | `ctx_execute` of `true` | 10 ms | 21 ms |
 | Memory of an idle server | 141 MiB | 10 MiB |
 
-`ctx_execute` is slower because it isolates the code, which the original does not do. [docs/benchmarks.md](docs/benchmarks.md) has the method,
-all numbers and the differences between the programs.
+`ctx_execute` is slower because it isolates the code, which the original does not do. See [docs/benchmarks.md](docs/benchmarks.md) for the method, full tables, and differences between the two programs.
 
 ## Limits
 
-- **It rarely saves money with today's agents.** Neither ours nor the original did in short tasks. Both did in a long session with many
-  medium outputs in Codex, but one sentence in `AGENTS.md` that tells the model to filter long output saved almost as much
-  ([numbers](docs/benchmarks.md#against-the-original-and-with-codex)).
-- **With Claude Code it saved no money in our test.** Claude Sonnet 5.5 did four kinds of tasks with and without it. Claude Code already saves
-  long output to a file, and the model filters by itself. Reviewing long diffs cost about a quarter more
-  ([numbers](docs/benchmarks.md#with-a-real-model)).
-- **The other agents have not run with a real model.** Codex and Pi ran with it against a fake model server. For the other eight agents, the tests send
-  events in the format that each vendor documents. [docs/adapters.md](docs/adapters.md) lists what was checked and what is assumed.
-- **Only Linux is tested.** On macOS and Windows, only Morrow code can run in `ctx_execute`.
-- **A run in the sandbox starts slower than a plain process.** A search right after a very large result waits until that result is indexed.
+- **Real-model testing was small.** We ran real models only in Claude Code (Sonnet 5.5) and Codex, on short and medium tasks. We did not test multi-hour sessions.
+- **Other agents had no real-model runs.** Pi ran only against a fake model server. For the other eight agents, tests replay event formats from vendor documentation ([docs/adapters.md](docs/adapters.md)).
+- **Linux only.** We tested only on Linux. On macOS and Windows, `ctx_execute` runs only Morrow scripts.
+- **Sandbox startup and large results.** Starting a sandboxed command takes longer than spawning a plain process. We index results over 16 KiB on first read, so a search right after a large result waits for indexing to finish.
 
-[docs/testing.md](docs/testing.md) has the full list of gaps.
+See [docs/testing.md](docs/testing.md) for the full list of test gaps.
 
-## Development
+## Documentation
 
-`mise run check` runs the format check, the linter, all tests and the check of the decision records.
+Run `mise run check` to run formatting, Clippy, all tests, and decision-record validation.
 
 | File | Content |
 |---|---|
-| [docs/behavior.md](docs/behavior.md) | What the program must do |
-| [docs/architecture.md](docs/architecture.md) | How it is built, and why |
-| [docs/adapters.md](docs/adapters.md), [docs/bridge.md](docs/bridge.md) | Hook formats of the agents |
-| [docs/testing.md](docs/testing.md) | Which test covers which requirement |
-| [docs/benchmarks.md](docs/benchmarks.md) | Speed and search quality |
-| [decisions/](decisions) | Decisions and their reasons |
+| [docs/behavior.md](docs/behavior.md) | Required behavior and requirement IDs |
+| [docs/architecture.md](docs/architecture.md) | Crate layout and design choices |
+| [docs/adapters.md](docs/adapters.md), [docs/bridge.md](docs/bridge.md) | Agent hook formats and JavaScript bridge protocol |
+| [docs/testing.md](docs/testing.md) | Test coverage and known gaps |
+| [docs/benchmarks.md](docs/benchmarks.md) | Latency, search quality, and real-model cost benchmarks |
+| [docs/provenance.md](docs/provenance.md) | Clean-room rules and sources |
+| [decisions/](decisions) | Architecture and project decision records |
 
-MIT license.
+## License and provenance
+
+Licensed under the [MIT License](LICENSE). We wrote this clean-room implementation from public documentation. It uses none of the code, prompts, fixtures, or tests from `mksglu/context-mode` (Elastic License 2.0). See [docs/provenance.md](docs/provenance.md) for details.
