@@ -1,12 +1,18 @@
 //! Deleting rows from every table and index (PU-1).
 
+use std::time::Duration;
+
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use cm_core::context::SessionId;
 use cm_core::store::{Purge, Purged};
 
 use crate::blob;
-use crate::db::Sql;
+use crate::db::{self, Sql};
+
+/// Pages of an index that one transaction merges.
+const MERGE_PAGES: i32 = 500;
+const LOG_WAIT: Duration = Duration::from_millis(250);
 
 pub fn purge(conn: &mut Connection, session: &SessionId, what: Purge) -> Sql<Purged> {
     // Deleted text is overwritten and not only unlinked.
@@ -15,17 +21,38 @@ pub fn purge(conn: &mut Connection, session: &SessionId, what: Purge) -> Sql<Pur
     // Single words of deleted rows stay in an index until its parts are merged.
     if done.is_ok() && what != Purge::Project {
         for index in ["words", "trigrams", "event_words"] {
-            let _ = conn.execute_batch(&format!("INSERT INTO {index}({index}) VALUES('optimize')"));
+            let _ = merge(conn, index);
         }
     }
     conn.execute_batch("PRAGMA secure_delete = OFF")?;
     let done = done?;
-    // Best effort: give the space back, and get the deleted text out of the log.
+    // Best effort: give the space back, and get the deleted text out of the log. Waiting for readers of the log holds
+    // up writers, so this takes only a moment.
+    let _ = conn.busy_timeout(LOG_WAIT);
     if what == Purge::Project {
         let _ = conn.execute_batch("VACUUM");
     }
     let _ = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+    db::wait_for_others(conn)?;
     Ok(done)
+}
+
+/// The same as the command `optimize`, in steps. In one step, a large index would keep all others from writing for
+/// seconds.
+fn merge(conn: &Connection, index: &str) -> Sql<()> {
+    let sql = format!("INSERT INTO {index}({index}, rank) VALUES('merge', ?1)");
+    let mut step = conn.prepare(&sql)?;
+    // A negative number starts the merge of all parts. Fewer than two changes mean that nothing is left to do.
+    let mut pages = -MERGE_PAGES;
+    loop {
+        let before = conn.total_changes();
+        step.execute([pages])?;
+        if conn.total_changes() - before < 2 {
+            return Ok(());
+        }
+        pages = MERGE_PAGES;
+        db::let_others_write();
+    }
 }
 
 fn transaction(conn: &mut Connection, session: &SessionId, what: Purge) -> Sql<Purged> {

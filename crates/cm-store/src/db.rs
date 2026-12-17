@@ -17,6 +17,22 @@ use crate::schema;
 pub const OWNERS: &str = "owners";
 
 pub const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+/// SQLite's own waiting sleeps up to 100 ms between two looks. A process that writes in a loop leaves gaps that are much
+/// shorter, so others would wait until they give up.
+const LOOK_AGAIN: Duration = Duration::from_millis(1);
+
+/// Wait for other writers up to `BUSY_TIMEOUT`.
+pub fn wait_for_others(conn: &mut Connection) -> rusqlite::Result<()> {
+    conn.busy_handler(Some(|tries: i32| {
+        std::thread::sleep(LOOK_AGAIN);
+        u128::from(tries.unsigned_abs()) < BUSY_TIMEOUT.as_millis() / LOOK_AGAIN.as_millis()
+    }))
+}
+
+/// Between two write transactions of one long job: everybody who waits gets to look.
+pub fn let_others_write() {
+    std::thread::sleep(3 * LOOK_AGAIN);
+}
 
 /// SQLite errors stay typed until the edge of the crate, where the path and the fix are added.
 #[derive(Debug)]
@@ -195,8 +211,8 @@ fn create_file(path: &Path) -> io::Result<()> {
 
 fn connect(path: &Path) -> Sql<Connection> {
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let conn = Connection::open_with_flags(path, flags)?;
-    conn.busy_timeout(BUSY_TIMEOUT)?;
+    let mut conn = Connection::open_with_flags(path, flags)?;
+    wait_for_others(&mut conn)?;
     // Without this, every hook process would copy the log into the database and wait for the disk when it ends.
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
     conn.set_prepared_statement_cache_capacity(64);
@@ -228,7 +244,7 @@ pub enum Trim {
 ///
 /// This replaces SQLite's automatic checkpoint. That one leaves the file as it is, and a process that opens the store
 /// alone cannot see that the log was moved already. With hooks only, the log would grow for ever.
-pub fn trim_log(conn: &Connection, path: &Path, when: Trim) {
+pub fn trim_log(conn: &mut Connection, path: &Path, when: Trim) {
     let size = fs::metadata(sibling(path, "-wal")).map_or(0, |m| m.len());
     if when != Trim::Close && size < LOG_MAX
         || (when == Trim::AfterWrite && size < LOG_LIMIT && has_server(path))
@@ -237,7 +253,7 @@ pub fn trim_log(conn: &Connection, path: &Path, when: Trim) {
     }
     let _ = conn.busy_timeout(Duration::ZERO);
     let _ = conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
-    let _ = conn.busy_timeout(BUSY_TIMEOUT);
+    let _ = wait_for_others(conn);
 }
 
 fn has_server(path: &Path) -> bool {

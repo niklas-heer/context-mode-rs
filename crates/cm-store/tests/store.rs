@@ -573,3 +573,31 @@ fn missing_sources_are_named() {
         "{e}"
     );
 }
+
+/// A deleted row leaves its words in the parts of an index, and its text in free pages and in the log.
+#[test]
+fn pu1_purged_words_are_gone_from_the_files() {
+    let home = Home::new();
+    let store = home.store();
+    let ctx = home.ctx("s");
+    let mut ids = Vec::new();
+    for i in 0..30 {
+        let body = format!("part {i} says zyxwvutsrq{i} and lemonade");
+        ids.push(put(store.as_ref(), &ctx, text(&format!("t{i}"), &body)).id);
+    }
+    let dir = ctx.project.db_path();
+    let dir = dir.parent().unwrap();
+    let found = || {
+        let files = std::fs::read_dir(dir).unwrap().flatten();
+        files.filter_map(|f| std::fs::read(f.path()).ok()).any(|bytes| {
+            bytes
+                .windows(8)
+                .any(|w| w.eq_ignore_ascii_case(b"xwvutsrq") || w == b"wvutsrq1")
+        })
+    };
+    assert!(found());
+    for id in &ids {
+        store.purge(&ctx, Purge::Source(*id)).unwrap();
+    }
+    assert!(!found());
+}

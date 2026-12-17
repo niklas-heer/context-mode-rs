@@ -147,6 +147,9 @@ impl SqliteStore {
                 Some(bytes) => done += bytes,
                 None => break,
             }
+            if done < max {
+                db::let_others_write();
+            }
         }
         Ok(done)
     }
@@ -466,11 +469,11 @@ impl Store for SqliteStore {
     }
 
     fn close(&self) {
-        let Some(open) = lock(&self.open).take() else {
+        let Some(mut open) = lock(&self.open).take() else {
             return;
         };
         if self.check_file().is_ok() {
-            db::trim_log(&open.conn, &self.path, Trim::Close);
+            db::trim_log(&mut open.conn, &self.path, Trim::Close);
         }
     }
 }
