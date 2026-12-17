@@ -14,7 +14,7 @@ format was checked with a real model.
 | Agent | Checked against | Date | Assumed, not verified |
 |---|---|---|---|
 | Claude Code 2.1.351 | Run. Docs: hooks, permissions, settings, memory, subagents, MCP | 2026-12-17 | The text `<task-notification>` at the start of a prompt that the agent wrote |
-| Codex 0.178.0 | Docs: hooks, rules. Source: tag `rust-v0.178.0` | 2026-12-17 | Session id of an MCP server is not in its environment |
+| Codex 0.178.0 | Run. Docs: hooks, rules. Source: tag `rust-v0.178.0` | 2026-12-17 | Session id of an MCP server is not in its environment |
 | Gemini CLI | Docs on `main`: hooks, policy engine, tools, configuration | 2026-12-17 | Exit code text in shell output |
 | Qwen Code | Docs on `main`: hooks, settings | 2026-12-17 | Exit code text in shell output |
 | Copilot CLI | Docs: hooks reference, configuration reference | 2026-12-17 | Tool names in custom agent files |
@@ -82,10 +82,16 @@ Notes:
 - **Claude Code** checks the shape of `updatedToolOutput` against the tool. The adapter copies the original result and replaces only its text:
   `stdout` for Bash (and empties `stderr`), `file.content` for Read, `content` for Grep, the text blocks for MCP tools. A failed tool cannot be
   replaced. Above 30,000 characters of shell output, `stdout` has only the start, and `persistedOutputPath` names a file with all of it. The adapter
-  passes the path on, and the hook reads the file. A replacement drops `persistedOutputPath` and `persistedOutputSize`, because the agent would
+  passes the path on when it is in a `tool-results` directory below the directory of `transcript_path`. The hook reads the file when its size is
+  `persistedOutputSize` and it starts with `stdout`, apart from empty lines at the start, which the agent leaves out. A replacement drops `persistedOutputPath` and `persistedOutputSize`, because the agent would
   otherwise add its own preview. Nothing is printed for `PreCompact`, because the agent would take it as instructions for the summary.
 - **Codex** has no field that replaces an MCP result. A reply `{"continue": false, "stopReason": …, "reason": <text>}` puts `reason` in
   place of the result and does not mark it as an error. `decision: "block"` would mark it as an error.
+  The hook after a shell command gets only the shown text. The exit code and the whole output are in the transcript (`transcript_path`), in the
+  `CommandExecution` item with the id of the call, so the adapter reads the end of that file. The transcript is no public format. Without such an item,
+  the exit code is unknown and the shown text is stored.
+  With `approval_policy = "never"`, Codex 0.178.0 refuses `ctx_index`, because the tool says that it may reach the internet. `ctx_execute` runs
+  without approval while the network and write access are off in our config.
 - **Copilot CLI** denies the call when a `preToolUse` hook ends with a non-zero code, so the exit code is always 0. It drops the output of
   `userPromptSubmitted` hooks. Text for a prompt therefore does not reach the model on this agent, see "Limits".
 - **Kiro** shows stdout of the prompt hook to the model, so the adapter prints nothing there when it has nothing to say.

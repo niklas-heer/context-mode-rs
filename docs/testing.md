@@ -91,7 +91,7 @@ when this page names a test that does not exist. When you add a test, add it to 
 | SE-4 | `gp05_search::markdown_chunks_keep_code_and_tables_whole`, `gp05_search::snippets_are_short_centred_and_whole` | |
 | SE-5 | `gp05_search::replies_name_sources_and_the_next_call` | |
 | SE-6 | `gp05_search::no_hits_say_what_was_searched` | |
-| SE-7 | `gp05_search::the_timeline_is_ordered_and_complete`, `gp05_search::the_timeline_includes_the_agents_memory_files` | |
+| SE-7 | `gp05_search::the_timeline_is_ordered_and_complete`, `gp05_search::the_timeline_includes_the_agents_memory_files`, `gp05_search::the_rules_of_the_user_hold_for_memory_files_behind_links` | |
 | SE-8 | `gp05_search::paging_arguments_belong_to_their_order` | |
 | SE-9 | `gp05_search::prompts_can_be_searched_alone` | |
 | SE-10 | `gp04_execution::output_over_the_cap_is_stored_and_can_be_read_back`, `gp05_search::an_ordered_read_is_byte_exact`, `lifecycle::claude_code_session` and ten more | |
@@ -379,9 +379,9 @@ descriptions are ours. `docs/provenance.md` explains why no test code was copied
 These behaviours have no test:
 
 - **Other systems than Linux.** Process checks read `/proc`, and the sandbox tests expect bubblewrap or Landlock.
-- **Real agents.** Event formats come from public documentation. No test starts an agent program or a model. One agent was tried by
-  hand: Claude Code 2.1.351 with a fake model server on localhost. Setup, the MCP server, shortened results, denials and the state after a compaction
-  worked.
+- **Real agents.** Event formats come from public documentation. No test starts an agent program or a model. Two agents were tried
+  by hand with a fake model server on localhost: Claude Code 2.1.351 and Codex 0.178.0. Setup, the MCP server, stored results, denials and the state
+  after a compaction worked in both.
 - **User rules of other agents than Claude Code.** Their rule formats need a fixture per agent.
 - **Time budgets.** The suite shares its machine with other work, so they belong to a benchmark: `mise run bench -- --check`
   ([benchmarks.md](benchmarks.md)). Nothing runs it automatically.
