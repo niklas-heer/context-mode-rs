@@ -9,7 +9,7 @@ use cm_core::context::SessionId;
 use cm_core::event::{HookEvent, Payload, Route, Subagent, ToolCall, ToolKind, ToolOutcome};
 use cm_core::policy::Weights;
 use cm_core::store::{Event, EventKind, NewEvent};
-use cm_session::{is_agent_prompt, journal_rows, resolving_row, state_block};
+use cm_session::{is_agent_prompt, journal_rows, resolving_row, run_row, state_block};
 use serde_json::{Value, json};
 
 const AGENT: AgentProfile = AgentProfile {
@@ -243,22 +243,20 @@ fn hk10_own_tools() {
         );
         assert_eq!(rows(after(own, result)), [], "{tool}");
     }
-    let own = || {
-        call(
-            "ctx_execute",
-            ToolKind::Own {
-                tool: "ctx_execute".to_owned(),
-            },
-            json!({"code": "make  x"}),
-        )
-    };
-    let got = rows(after(own(), outcome("exit 2 · 9 B · sandbox bwrap\nmake: error")));
+}
+
+#[test]
+fn hk10_a_run_of_ours_gives_a_command_row() {
+    let row = run_row("ctx_execute", "make  x", Some(2), true, "make: error\n").unwrap();
     assert_eq!(
-        (got[0].key.as_str(), got[0].exit_code, got[0].ok),
+        (row.key.as_str(), row.exit_code, row.ok),
         ("make x", Some(2), false)
     );
-    assert_eq!(got[0].body, "make  x\n=> make: error");
-    assert_eq!(rows(after(own(), outcome("DENIED: no"))), []);
+    assert_eq!(row.body, "make  x\n=> make: error");
+    let stopped = run_row("ctx_execute", "make x", None, true, "").unwrap();
+    assert!(!stopped.ok && stopped.exit_code.is_none());
+    // The caller knows that this exit code was an answer.
+    assert!(run_row("ctx_batch", "grep x y", Some(1), false, "").unwrap().ok);
 }
 
 #[test]

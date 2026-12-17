@@ -459,8 +459,8 @@ impl Gate for FakePolicy {
         Ok(self.gate.clone())
     }
 
-    fn approve_exec(&self, _ctx: &RequestCtx, request: ExecRequest) -> Result<ApprovedExec> {
-        match &self.gate {
+    fn approve_exec(&self, _ctx: &RequestCtx, request: ExecRequest) -> Decided<Result<ApprovedExec>> {
+        Decided::unrecorded(match &self.gate {
             GateVerdict::Pass => {
                 let grant = Grant {
                     network: request.network,
@@ -471,7 +471,7 @@ impl Gate for FakePolicy {
             GateVerdict::Deny { reason } | GateVerdict::Ask { reason } => {
                 Err(Error::new(Code::Denied, reason))
             }
-        }
+        })
     }
 
     fn redact(&self, text: &str) -> Redacted {

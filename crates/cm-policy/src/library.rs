@@ -13,7 +13,7 @@ use morrow::{
 };
 use serde::Serialize;
 
-use crate::decision;
+use crate::decision::{self, RunDecision};
 use crate::facts::EXTRACTOR;
 use crate::program::{self, DEFAULT_SOURCE, HOST_SOURCE, LIMITS, Policy};
 use crate::runner::Runner;
@@ -278,6 +278,7 @@ fn unreadable(problem: &str) -> String {
 enum Effective {
     Pre(PreDecision),
     Post(PostDecision),
+    Run(RunDecision),
 }
 
 impl Effective {
@@ -285,6 +286,7 @@ impl Effective {
         match recording.entry.as_str() {
             "pre_tool" => serde_json::from_str(&recording.effective).ok().map(Self::Pre),
             "post_tool" => serde_json::from_str(&recording.effective).ok().map(Self::Post),
+            "sandbox" => serde_json::from_str(&recording.effective).ok().map(Self::Run),
             _ => None,
         }
     }
@@ -293,6 +295,7 @@ impl Effective {
         match entry {
             "pre_tool" => decision::pre(value).map(Self::Pre),
             "post_tool" => decision::post(value, args).map(Self::Post),
+            "sandbox" => decision::sandbox(value, args).map(Self::Run),
             _ => None,
         }
     }
@@ -301,7 +304,9 @@ impl Effective {
         match self {
             Self::Pre(PreDecision::Deny { rule, .. } | PreDecision::Ask { rule, .. })
             | Self::Post(PostDecision::Replace { rule, .. }) => Some(rule),
-            Self::Pre(PreDecision::Allow) | Self::Post(PostDecision::Keep | PostDecision::Store) => None,
+            Self::Pre(PreDecision::Allow)
+            | Self::Post(PostDecision::Keep | PostDecision::Store)
+            | Self::Run(_) => None,
         }
     }
 
@@ -310,6 +315,8 @@ impl Effective {
             Self::Pre(PreDecision::Allow) => "allow".to_owned(),
             Self::Pre(PreDecision::Deny { rule, reason }) => format!("deny ({rule}): {reason}"),
             Self::Pre(PreDecision::Ask { rule, reason }) => format!("ask ({rule}): {reason}"),
+            Self::Run(RunDecision::Run) => "run".to_owned(),
+            Self::Run(RunDecision::Refuse { what, reason }) => format!("refuse the {what}: {reason}"),
             Self::Post(PostDecision::Keep) => "keep".to_owned(),
             Self::Post(PostDecision::Store) => "store".to_owned(),
             Self::Post(PostDecision::Replace { rule, budget }) => {
@@ -416,6 +423,16 @@ fn subject(args: &[HostValue]) -> String {
     let Some(HostValue::Record { fields, .. }) = args.first() else {
         return String::new();
     };
+    if let [
+        HostValue::String(language),
+        commands,
+        HostValue::Bool(_),
+        HostValue::Bool(_),
+    ] = fields.as_slice()
+    {
+        let input = first_text(commands).map_or_else(String::new, |c| format!(" `{}`", text::prefix(c, 120)));
+        return format!("{language}{input}");
+    }
     let [_, HostValue::String(tool), call, ..] = fields.as_slice() else {
         return String::new();
     };

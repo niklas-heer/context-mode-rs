@@ -149,7 +149,7 @@ impl Gate for Spy {
         self.answers.check_call(ctx, call)
     }
 
-    fn approve_exec(&self, ctx: &RequestCtx, request: ExecRequest) -> Result<ApprovedExec> {
+    fn approve_exec(&self, ctx: &RequestCtx, request: ExecRequest) -> Decided<Result<ApprovedExec>> {
         self.answers.approve_exec(ctx, request)
     }
 

@@ -1217,8 +1217,8 @@ fn all_rows_of_one_call_are_committed_together() {
     assert_eq!(
         shape,
         [
-            row("ctx_execute", 1, 0),
-            row("ctx_batch", 3, 0),
+            row("ctx_execute", 1, 1),
+            row("ctx_batch", 3, 3),
             row("ctx_index", 1, 1),
             row("ctx_index", 2, 1),
             row("ctx_search", 0, 0),
@@ -1256,5 +1256,28 @@ fn se_3_a_corrected_word_is_named() {
     assert!(
         reply.starts_with("`tpyo` is not indexed. Searched for `typo`.\n[s1 @0] a"),
         "{reply}"
+    );
+}
+
+/// HK-10: a failed run leaves a journal row, so it stays an open error after a compaction.
+#[test]
+fn runs_are_journalled_with_their_exit_code() {
+    let mut world = World::new();
+    let runner = FakeRunner::default();
+    runner.push(FakeRunner::outcome(2, "", "make: no rule\n"));
+    world.services.runner = Arc::new(runner);
+    world.call("ctx_execute", json!({ "language": "shell", "code": "make x" }));
+    world.call("ctx_batch", json!({ "commands": ["true"], "queries": [] }));
+    let rows = world.store().session_events(&world.ctx().session).unwrap();
+    let seen: Vec<_> = rows
+        .iter()
+        .map(|e| (e.kind, e.key.as_str(), e.exit_code, e.ok, e.tool.as_deref()))
+        .collect();
+    assert_eq!(
+        seen,
+        [
+            (EventKind::Command, "make x", Some(2), false, Some("ctx_execute")),
+            (EventKind::Command, "true", Some(0), true, Some("ctx_batch")),
+        ]
     );
 }

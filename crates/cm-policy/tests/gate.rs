@@ -51,6 +51,7 @@ fn run(world: &World, language: Language, code: &str) -> Result<(), Error> {
     world
         .engine()
         .approve_exec(&world.ctx(), request(language, code))
+        .value
         .map(drop)
 }
 
@@ -287,7 +288,13 @@ fn ex11_the_rules_hold_for_our_own_runs() {
 
     let mut with_file = request(Language::Python, "print(1)");
     with_file.file = Some(world.dir().join(".env"));
-    assert!(world.engine().approve_exec(&world.ctx(), with_file).is_err());
+    assert!(
+        world
+            .engine()
+            .approve_exec(&world.ctx(), with_file)
+            .value
+            .is_err()
+    );
 }
 
 #[test]
@@ -337,6 +344,7 @@ fn ex11_nothing_runs_when_the_rules_cannot_be_read() {
     );
     let error = engine
         .approve_exec(&world.ctx(), request(Language::Shell, "ls"))
+        .value
         .unwrap_err();
     assert_eq!(error.code, Code::Denied);
     assert!(
@@ -356,7 +364,7 @@ fn sb5_access_needs_the_config_switch() {
             write,
             ..request(Language::Shell, "ls")
         };
-        world.engine().approve_exec(&world.ctx(), request)
+        world.engine().approve_exec(&world.ctx(), request).value
     };
     let config_file = world.home.path().join("config.toml").display().to_string();
     for (network, write, switch) in [
@@ -397,6 +405,7 @@ fn sb5_a_policy_can_refuse_but_never_grant() {
     let grant = world
         .engine()
         .approve_exec(&world.ctx(), request(false))
+        .value
         .unwrap()
         .grant();
     assert!(!grant.write, "the policy granted write access by itself");
@@ -404,12 +413,18 @@ fn sb5_a_policy_can_refuse_but_never_grant() {
     let error = world
         .engine()
         .approve_exec(&world.ctx(), request(true))
+        .value
         .unwrap_err();
     assert!(error.message().contains("no network here"), "{error}");
     let mut make = request(false);
     make.code = "make".to_owned();
     assert_eq!(
-        world.engine().approve_exec(&world.ctx(), make).unwrap_err().code,
+        world
+            .engine()
+            .approve_exec(&world.ctx(), make)
+            .value
+            .unwrap_err()
+            .code,
         Code::Denied
     );
 }
@@ -720,6 +735,7 @@ fn ex11_rules_are_read_again_for_every_check() {
     assert!(
         engine
             .approve_exec(&world.ctx(), request(Language::Shell, "ls"))
+            .value
             .is_ok()
     );
     rules.lock().unwrap().push(UserRule {
@@ -732,6 +748,7 @@ fn ex11_rules_are_read_again_for_every_check() {
     assert!(
         engine
             .approve_exec(&world.ctx(), request(Language::Shell, "ls"))
+            .value
             .is_err()
     );
 }

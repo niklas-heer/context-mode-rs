@@ -6,7 +6,8 @@ use std::time::Duration;
 use cm_core::consts::{EXEC_TIMEOUT_MS, OUTPUT_CAP, REPLACE_TRIGGER};
 use cm_core::context::now_ms;
 use cm_core::exec::{ApprovedExec, ExecOutcome, ExecRequest, ExitKind, Language};
-use cm_core::store::{Format, NewSource, Origin, SourceId, WriteBatch};
+use cm_core::policy::Recording;
+use cm_core::store::{Format, NewEvent, NewSource, Origin, SourceId, WriteBatch};
 use cm_core::text::{prefix, suffix};
 use cm_core::{CancelToken, Error, RequestCtx, Result};
 use serde_json::json;
@@ -30,9 +31,12 @@ pub struct Finished {
     pub text: String,
     pub bytes: usize,
     pub failed: bool,
+    pub exit_code: Option<i32>,
     /// `exit 0 · 12 B · sandbox bwrap`.
     pub head: String,
     pub notes: Vec<String>,
+    /// What the policy said about this run.
+    pub recordings: Vec<Recording>,
 }
 
 impl Finished {
@@ -59,12 +63,17 @@ impl Finished {
         Self {
             bytes,
             failed: super::exit::failed(outcome, language, code),
+            exit_code: match outcome.exit {
+                ExitKind::Code(code) => Some(code),
+                _ => None,
+            },
             head: format!(
                 "{} · {bytes} B · sandbox {}",
                 super::exit::describe(outcome.exit),
                 outcome.tier.as_str()
             ),
             notes: notes.map(|n| call.label(n, NOTE_MAX)).collect(),
+            recordings: Vec::new(),
             text,
         }
     }
@@ -75,6 +84,11 @@ impl Finished {
             push_line(&mut out, &format!("note: {note}"));
         }
         out
+    }
+
+    /// The journal row, so that a failed run stays an open error after a compaction (HK-10).
+    pub fn event(&self, tool: &str, code: &str) -> Option<NewEvent> {
+        cm_session::run_row(tool, code, self.exit_code, self.failed, &self.text)
     }
 
     pub fn source(&self, label: String, key: String) -> NewSource {
@@ -156,18 +170,44 @@ pub fn run(call: &Call<'_>, args: &Args<'_>) -> Result<ToolReply> {
     }
     let code = request.exec.code.clone();
     let language = request.exec.language;
-    let approved = call.services.policy.approve_exec(call.ctx, request.exec)?;
+    let (approved, recordings) = approve(call, request.exec)?;
     if request.background {
-        return background(call, approved, request.summary);
+        return background(call, approved, recordings, request.summary);
     }
     let outcome = call.services.runner.run(call.ctx, &approved, &call.ctx.cancel)?;
     call.check_cancel()?;
     let done = Finished::new(call, language, &code, &outcome);
     let label = label(call, TOOL, request.summary, &code);
-    Ok(reply(call, &done, label, &code, request.intent))
+    Ok(reply(call, &done, label, &code, recordings, request.intent))
 }
 
-fn reply(call: &Call<'_>, done: &Finished, label: String, code: &str, intent: Option<&str>) -> ToolReply {
+/// Ask the gate. The recording of a refusal is stored here, because no other row follows it.
+pub fn approve(call: &Call<'_>, exec: ExecRequest) -> Result<(ApprovedExec, Vec<Recording>)> {
+    let decided = call.services.policy.approve_exec(call.ctx, exec);
+    let recordings = Vec::from_iter(decided.recording);
+    match decided.value {
+        Ok(approved) => Ok((approved, recordings)),
+        Err(refused) => {
+            if !recordings.is_empty() {
+                let batch = WriteBatch {
+                    recordings,
+                    ..WriteBatch::default()
+                };
+                let _ = call.store().and_then(|store| store.commit(call.ctx, batch));
+            }
+            Err(refused)
+        }
+    }
+}
+
+fn reply(
+    call: &Call<'_>,
+    done: &Finished,
+    label: String,
+    code: &str,
+    recordings: Vec<Recording>,
+    intent: Option<&str>,
+) -> ToolReply {
     let mut out = done.intro();
     let fits = out.len() + done.text.len() <= OUTPUT_CAP;
     let whole = fits && (intent.is_none() || done.text.len() <= REPLACE_TRIGGER);
@@ -191,6 +231,8 @@ fn reply(call: &Call<'_>, done: &Finished, label: String, code: &str, intent: Op
             .then(|| done.source(label, call.redact(code)))
             .into_iter()
             .collect(),
+        events: done.event(TOOL, &call.redact(code)).into_iter().collect(),
+        recordings,
         usage: usage(TOOL, done.bytes as u64, returned as u64),
         ..WriteBatch::default()
     };
@@ -259,7 +301,12 @@ fn search_lines(call: &Call<'_>, id: SourceId, bytes: usize, intent: Option<&str
     )
 }
 
-fn background(call: &Call<'_>, approved: ApprovedExec, summary: Option<&str>) -> Result<ToolReply> {
+fn background(
+    call: &Call<'_>,
+    approved: ApprovedExec,
+    recordings: Vec<Recording>,
+    summary: Option<&str>,
+) -> Result<ToolReply> {
     let Some(jobs) = call.jobs else {
         return Err(Error::invalid(
             "`background` needs a running server. Run this without it",
@@ -297,7 +344,7 @@ fn background(call: &Call<'_>, approved: ApprovedExec, summary: Option<&str>) ->
             jobs: None,
             env: None,
         };
-        store_job(&call, &approved, result, label, returned, &cancel);
+        store_job(&call, &approved, result, recordings, label, returned, &cancel);
     })?;
     Ok(ToolReply::text(reply))
 }
@@ -307,19 +354,21 @@ fn store_job(
     call: &Call<'_>,
     approved: &ApprovedExec,
     result: Result<ExecOutcome>,
+    recordings: Vec<Recording>,
     label: String,
     returned: u64,
     cancel: &CancelToken,
 ) {
     let request = approved.request();
     let key = call.redact(&request.code);
-    let (source, produced) = match result {
+    let (source, event, produced) = match result {
         Ok(outcome) => {
             let done = Finished::new(call, request.language, &request.code, &outcome);
+            let event = done.event(TOOL, &key);
             let mut source = done.source(label, key);
             source.text = done.intro() + &source.text;
             source.format = Format::Text;
-            (source, done.bytes)
+            (source, event, done.bytes)
         }
         Err(e) => {
             let source = NewSource {
@@ -331,11 +380,13 @@ fn store_job(
                 index_now: false,
                 key: Some(key),
             };
-            (source, 0)
+            (source, None, 0)
         }
     };
     let batch = WriteBatch {
         sources: vec![source],
+        events: event.into_iter().collect(),
+        recordings,
         usage: usage(TOOL, produced as u64, returned),
         ..WriteBatch::default()
     };

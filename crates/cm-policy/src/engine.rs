@@ -17,13 +17,14 @@ use cm_core::{Error, RequestCtx, Result};
 use morrow::HostValue;
 use serde::Serialize;
 
+use crate::decision::{self, RunDecision};
 use crate::facts::{EXTRACTOR, Facts};
 use crate::program::Policy;
 use crate::rules::Rules;
 use crate::runner::{Pattern, Runner};
 use crate::shell::{self, Analysis};
 use crate::versions::{DEFAULT, Versions};
-use crate::{decision, facts, foreign, redact};
+use crate::{facts, foreign, redact};
 
 /// Reads the user's rules for a request. Called for every check, so a change of the settings counts at once.
 pub type RuleSource = Box<dyn Fn(&RequestCtx) -> Result<Vec<UserRule>> + Send + Sync>;
@@ -248,19 +249,29 @@ fn redact_with(text: &str, patterns: &[Pattern]) -> Redacted {
     out
 }
 
+/// Exactly what was asked for, or nothing.
+fn grant(request: ExecRequest, decision: RunDecision) -> Result<ApprovedExec> {
+    if let RunDecision::Refuse { what, reason } = decision {
+        let why = if reason.is_empty() {
+            "Change the policy, or ask for less"
+        } else {
+            &reason
+        };
+        return Err(denied(format!("the active policy refuses this {what}: {why}")));
+    }
+    let grant = Grant {
+        network: request.network,
+        write: request.write,
+    };
+    Ok(ApprovedExec::from_gate(request, grant))
+}
+
 fn finish<T: Serialize>(value: T, recording: Option<Recording>) -> Decided<T> {
     let recording = recording.map(|r| Recording {
         effective: serde_json::to_string(&value).unwrap_or_default(),
         ..r
     });
     Decided { value, recording }
-}
-
-const fn unrecorded<T>(value: T) -> Decided<T> {
-    Decided {
-        value,
-        recording: None,
-    }
 }
 
 impl Gate for Engine {
@@ -283,11 +294,15 @@ impl Gate for Engine {
         })
     }
 
-    fn approve_exec(&self, ctx: &RequestCtx, request: ExecRequest) -> Result<ApprovedExec> {
+    fn approve_exec(&self, ctx: &RequestCtx, request: ExecRequest) -> Decided<Result<ApprovedExec>> {
         let is_shell = matches!(request.language, Language::Shell | Language::Powershell);
         let shell = is_shell.then(|| shell::analyze(&request.code));
-        self.check_exec(ctx, &request, shell.as_ref())?;
-        self.check_access(&request)?;
+        let floor = self
+            .check_exec(ctx, &request, shell.as_ref())
+            .and_then(|()| self.check_access(&request));
+        if let Err(refused) = floor {
+            return Decided::unrecorded(Err(refused));
+        }
         let args = self.facts(|facts| {
             let commands = shell
                 .as_ref()
@@ -299,31 +314,18 @@ impl Gate for Engine {
                 request.write,
             )]
         });
-        // The caller of this function has no place for a recording.
-        let wanted = self.decide(&ctx.project.cwd, false, "sandbox", &args, decision::sandbox);
-        let Some(wanted) = wanted.map(|d| d.value) else {
-            return Err(denied(
+        let record = self.config.policy.record;
+        let Some(wanted) = self.decide(&ctx.project.cwd, record, "sandbox", &args, |v| {
+            decision::sandbox(v, &args)
+        }) else {
+            return Decided::unrecorded(Err(denied(
                 "no policy could decide about this run. Run `context-mode-rs doctor`".to_owned(),
-            ));
+            )));
         };
-        let refused = [
-            (!wanted.run, "run"),
-            (request.network && !wanted.network, "network access"),
-            (request.write && !wanted.write, "write access"),
-        ];
-        if let Some((_, what)) = refused.into_iter().find(|(refused, _)| *refused) {
-            let why = if wanted.reason.is_empty() {
-                "Change the policy, or ask for less".to_owned()
-            } else {
-                wanted.reason
-            };
-            return Err(denied(format!("the active policy refuses this {what}: {why}")));
+        Decided {
+            value: grant(request, wanted.value),
+            recording: wanted.recording,
         }
-        let grant = Grant {
-            network: request.network,
-            write: request.write,
-        };
-        Ok(ApprovedExec::from_gate(request, grant))
     }
 
     fn redact(&self, text: &str) -> Redacted {
@@ -340,10 +342,10 @@ impl PolicyEngine for Engine {
         call: &ToolCall,
     ) -> Decided<PreDecision> {
         match &call.kind {
-            ToolKind::Question => return unrecorded(PreDecision::Allow),
+            ToolKind::Question => return Decided::unrecorded(PreDecision::Allow),
             // Our other tools have nothing to route.
             ToolKind::Own { tool } if !DESTRUCTIVE.contains(&tool.as_str()) => {
-                return unrecorded(PreDecision::Allow);
+                return Decided::unrecorded(PreDecision::Allow);
             }
             _ => {}
         }
@@ -356,7 +358,7 @@ impl PolicyEngine for Engine {
             &args,
             decision::pre,
         )
-        .unwrap_or_else(|| unrecorded(PreDecision::Allow))
+        .unwrap_or_else(|| Decided::unrecorded(PreDecision::Allow))
     }
 
     fn post_tool(
@@ -368,7 +370,7 @@ impl PolicyEngine for Engine {
         post: PostContext,
     ) -> Decided<PostDecision> {
         if matches!(call.kind, ToolKind::Own { .. }) {
-            return unrecorded(PostDecision::Keep);
+            return Decided::unrecorded(PostDecision::Keep);
         }
         let shell = Self::analysis(call);
         let args = [self.facts(|f| f.post(agent, call, shell.as_ref(), result, post))];
@@ -381,7 +383,7 @@ impl PolicyEngine for Engine {
         )
         .unwrap_or_else(|| {
             let large = result.text.len() > REPLACE_TRIGGER;
-            unrecorded(if large {
+            Decided::unrecorded(if large {
                 PostDecision::Store
             } else {
                 PostDecision::Keep

@@ -65,7 +65,9 @@ pub trait Gate: Send + Sync {
     /// Fails closed: if the rules cannot be read, the run is refused. A matching ask rule also refuses, because a
     /// tool call cannot ask; the message names the agent's own shell tool. Network or write access that was
     /// requested but not granted is `DENIED` with the config switch as the fix. It is never dropped silently.
-    fn approve_exec(&self, ctx: &RequestCtx, request: ExecRequest) -> Result<ApprovedExec>;
+    ///
+    /// The recording also comes with a refusal by the policy.
+    fn approve_exec(&self, ctx: &RequestCtx, request: ExecRequest) -> Decided<Result<ApprovedExec>>;
 
     /// Replace secrets. Runs before anything is stored, recorded, or handed to the policy.
     fn redact(&self, text: &str) -> Redacted;
@@ -142,6 +144,15 @@ impl Default for Weights {
 pub struct Decided<T> {
     pub value: T,
     pub recording: Option<Recording>,
+}
+
+impl<T> Decided<T> {
+    pub const fn unrecorded(value: T) -> Self {
+        Self {
+            value,
+            recording: None,
+        }
+    }
 }
 
 /// One recorded policy run. Holds only redacted data.

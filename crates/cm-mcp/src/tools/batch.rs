@@ -49,14 +49,18 @@ pub fn run(call: &Call<'_>, args: &Args<'_>) -> Result<ToolReply> {
         write: args.flag("write")?,
     };
 
-    let results = run_all(call, &commands, &grants);
+    let mut results = run_all(call, &commands, &grants);
     call.check_cancel()?;
 
     let produced: usize = results.iter().flatten().map(|f| f.bytes).sum();
     let mut batch = WriteBatch::default();
     // Position of each command's source in the batch.
     let mut places = Vec::new();
-    for (command, result) in commands.iter().zip(&results) {
+    for (command, result) in commands.iter().zip(&mut results) {
+        if let Ok(done) = result {
+            batch.events.extend(done.event(TOOL, &call.redact(command)));
+            batch.recordings.append(&mut done.recordings);
+        }
         let text = result.as_ref().ok().filter(|f| !f.text.trim().is_empty());
         places.push(text.map(|f| {
             batch
@@ -147,9 +151,11 @@ fn run_one(call: &Call<'_>, command: &str, grants: &Grants, deadline: Instant) -
         network: grants.network,
         write: grants.write,
     };
-    let approved = call.services.policy.approve_exec(call.ctx, request)?;
+    let (approved, recordings) = super::execute::approve(call, request)?;
     let outcome = call.services.runner.run(call.ctx, &approved, &call.ctx.cancel)?;
-    Ok(Finished::new(call, Language::Shell, command, &outcome))
+    let mut done = Finished::new(call, Language::Shell, command, &outcome);
+    done.recordings = recordings;
+    Ok(done)
 }
 
 /// One line per command: status, size, handle, command (BA-3).

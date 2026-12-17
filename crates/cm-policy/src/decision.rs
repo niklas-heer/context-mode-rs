@@ -4,18 +4,19 @@ use cm_core::consts::OUTPUT_CAP;
 use cm_core::policy::{PostDecision, PreDecision, Weights};
 use cm_core::text;
 use morrow::HostValue;
+use serde::{Deserialize, Serialize};
 
 use crate::facts;
 
 const MAX_REASON: usize = 1_500;
 const MAX_RULE: usize = 80;
 
-#[derive(serde::Serialize)]
-pub struct SandboxGrant {
-    pub run: bool,
-    pub network: bool,
-    pub write: bool,
-    pub reason: String,
+/// Whether a run may start with the access it asks for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "kind")]
+pub enum RunDecision {
+    Run,
+    Refuse { what: String, reason: String },
 }
 
 fn one_line(text: &str, most: usize) -> String {
@@ -69,24 +70,31 @@ pub fn post(value: &HostValue, args: &[HostValue]) -> Option<PostDecision> {
     }
 }
 
-pub fn sandbox(value: &HostValue) -> Option<SandboxGrant> {
+/// A policy that grants less than the run asks for refuses the run. One that grants more changes nothing.
+pub fn sandbox(value: &HostValue, args: &[HostValue]) -> Option<RunDecision> {
+    let (network, write) = facts::wanted_access(args)?;
     let HostValue::Record { fields, .. } = value else {
         return None;
     };
-    match fields.as_slice() {
-        [
-            HostValue::Bool(run),
-            HostValue::Bool(network),
-            HostValue::Bool(write),
-            HostValue::String(reason),
-        ] => Some(SandboxGrant {
-            run: *run,
-            network: *network,
-            write: *write,
-            reason: one_line(reason, MAX_REASON),
-        }),
-        _ => None,
-    }
+    let [
+        HostValue::Bool(may_run),
+        HostValue::Bool(may_network),
+        HostValue::Bool(may_write),
+        HostValue::String(reason),
+    ] = fields.as_slice()
+    else {
+        return None;
+    };
+    let refused = [
+        (!may_run, "run"),
+        (network && !may_network, "network access"),
+        (write && !may_write, "write access"),
+    ];
+    let refused = refused.into_iter().find(|(refused, _)| *refused);
+    Some(refused.map_or(RunDecision::Run, |(_, what)| RunDecision::Refuse {
+        what: what.to_owned(),
+        reason: one_line(reason, MAX_REASON),
+    }))
 }
 
 pub fn weights(value: &HostValue) -> Option<Weights> {

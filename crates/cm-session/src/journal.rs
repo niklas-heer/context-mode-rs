@@ -9,7 +9,6 @@ use std::path::{Component, Path, PathBuf};
 use cm_core::agent::AgentProfile;
 use cm_core::event::{HookEvent, Payload, ToolCall, ToolKind, ToolOutcome};
 use cm_core::store::{Event, EventKind, NewEvent};
-use cm_core::text::first_line;
 use serde_json::Value;
 
 use crate::question::{self, Question};
@@ -196,7 +195,7 @@ fn tool_rows(cwd: &Path, call: &ToolCall, result: &ToolOutcome) -> Vec<NewEvent>
                 .into_iter()
                 .collect()
         }
-        ToolKind::Own { tool: name } if name == "ctx_execute" => own_run(call, result).into_iter().collect(),
+        // The server writes the row of a run itself (`run_row`).
         ToolKind::Own { .. } => Vec::new(),
         ToolKind::Question => {
             let questions = question::questions(&call.input);
@@ -292,23 +291,17 @@ fn reason(output: &str) -> Option<&str> {
         .filter(|line| line.len() <= REASON_MAX)
 }
 
-/// A run of our own tool, from the first line of its reply: `exit <code> · …`.
-fn own_run(call: &ToolCall, result: &ToolOutcome) -> Option<NewEvent> {
-    let code = call.input.get("code")?.as_str()?;
-    let (head, output) = result.text.split_once('\n').unwrap_or((&result.text, ""));
-    let exit = first_line(head)
-        .strip_prefix("exit ")?
-        .split(' ')
-        .next()?
-        .parse()
-        .ok()?;
-    command_row(
-        code,
-        Some(exit),
-        result.is_error,
-        output,
-        Some(call.host_name.clone()),
-    )
+/// The journal row for a run of `ctx_execute` or `ctx_batch`. All text is already redacted.
+pub fn run_row(
+    tool: &str,
+    code: &str,
+    exit_code: Option<i32>,
+    failed: bool,
+    output: &str,
+) -> Option<NewEvent> {
+    let mut row = command_row(code, None, failed, output, Some(tool.to_owned()))?;
+    row.exit_code = exit_code;
+    Some(row)
 }
 
 /// An absolute path without `.` and `..` as the key, and the path to show: relative when it is below `cwd`.

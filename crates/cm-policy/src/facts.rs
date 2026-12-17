@@ -245,6 +245,17 @@ pub fn post_guard(args: &[HostValue]) -> Option<(usize, bool)> {
     }
 }
 
+/// Whether a recorded or new `SandboxRequest` asks for network and write access.
+pub fn wanted_access(args: &[HostValue]) -> Option<(bool, bool)> {
+    let [HostValue::Record { fields, .. }] = args else {
+        return None;
+    };
+    match fields.as_slice() {
+        [.., HostValue::Bool(network), HostValue::Bool(write)] => Some((*network, *write)),
+        _ => None,
+    }
+}
+
 pub fn sandbox(language: &str, commands: HostValue, network: bool, write: bool) -> HostValue {
     record(
         "SandboxRequest",

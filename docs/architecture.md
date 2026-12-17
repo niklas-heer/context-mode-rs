@@ -103,8 +103,9 @@ A Morrow `expect` contract owned by the host states these signatures and the mos
 not activate.
 
 Files: `policy/active` (content hash), `policy/versions/<sha256>.mr` and compiled `.mrb`. Recordings are Morrow transcripts in a
-size-limited table in the project store. `impact` uses `morrow::analyze_impact` with the active program as the baseline.
-Replay covers decisions on recorded inputs. If the Rust fact extractor changes, old recordings keep their old facts, and the
+size-limited table in the project store. `impact` runs the recorded input on the changed policy and
+compares the decisions after the Rust floor, so it shows what the agent would see. Host calls are answered from the recording, and one
+that was not recorded makes the result inconclusive. Replay covers decisions on recorded inputs. If the Rust fact extractor changes, old recordings keep their old facts, and the
 recording stores the extractor version so the report can say so.
 
 ## Sandbox threat model

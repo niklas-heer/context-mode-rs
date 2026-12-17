@@ -16,7 +16,8 @@ use std::path::PathBuf;
 use cm_core::agent::ReplaceScope;
 use cm_core::error::Code;
 use cm_core::event::{Route, ToolKind};
-use cm_core::policy::{Decided, PolicyEngine as _, PostContext, PostDecision, PreDecision};
+use cm_core::exec::{ExecRequest, Language};
+use cm_core::policy::{Decided, Gate as _, PolicyEngine as _, PostContext, PostDecision, PreDecision};
 use cm_core::store::StoredRecording;
 use cm_policy::{Engine, Library};
 use common::{REPLACEABLE, World, agent, call, fetch, mode, outcome, read, rule_of, shell, stored, world};
@@ -382,6 +383,36 @@ fn po6_impact_lists_each_changed_decision_with_its_cause() {
     let impact = library.impact(&trap, &history).unwrap();
     assert_eq!(impact.changed[0].cause, "trap");
     assert!(impact.changed[0].after.contains("out of bounds"), "{impact:?}");
+}
+
+#[test]
+fn po6_impact_covers_runs_in_the_sandbox() {
+    let world = world();
+    let request = ExecRequest {
+        language: Language::Shell,
+        code: "make all".to_owned(),
+        file: None,
+        source: None,
+        timeout: std::time::Duration::from_secs(1),
+        network: false,
+        write: false,
+    };
+    let decided = world.engine().approve_exec(&world.ctx(), request);
+    assert!(decided.value.is_ok());
+    let history = [stored(1, decided)];
+    let strict = changed("SandboxGrant(run: true,", "SandboxGrant(run: false,");
+    let impact = library(&world)
+        .impact(&world.policy("strict.mr", &strict), &history)
+        .unwrap();
+    let [change] = impact.changed.as_slice() else {
+        panic!("{impact:?}");
+    };
+    assert_eq!(
+        (change.before.as_str(), change.entry.as_str()),
+        ("run", "sandbox")
+    );
+    assert!(change.after.starts_with("refuse the run"), "{change:?}");
+    assert!(change.subject.starts_with("shell `make"), "{change:?}");
 }
 
 #[test]

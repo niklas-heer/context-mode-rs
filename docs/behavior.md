@@ -170,7 +170,7 @@ Canonical events: session start, user prompt, before tool, after tool, before co
 - **HK-7** Lost bet: when the agent pages back most of a replaced output, the same command or file is not replaced again in that session.
 - **HK-8** Subagents (the event has a subagent id) get the same budget. The named alternative is always one that the subagent can call: ctx tools, else a wrapper command for its shell, else a ranged read, else the output stays whole. A main thread started with an agent type is not a subagent.
 - **HK-9** Denials are decided per call, so every call in a parallel batch is checked.
-- **HK-10** Journal rows: prompt, edit, command (with exit code), tool error, indexed source, decision. A decision row is written only for an answer to the agent's question tool or when the next prompt repeats one offered option.
+- **HK-10** Journal rows: prompt, edit, command (with exit code, also from `ctx_execute` and `ctx_batch`), tool error, indexed source, decision. A decision row is written only for an answer to the agent's question tool or when the next prompt repeats one offered option.
 - **HK-10b** A prompt that the agent itself wrote, such as a finished task notification, is stored as a source and is not a `prompt` row.
 - **HK-11** Budget: p95 under 10 ms for small events and under 20 ms for a 1 MiB result, process start included, on the reference Linux machine.
 - **HK-12** Redaction runs before anything is stored or recorded. Secrets found by the rules are replaced with `[redacted:<kind>]`.
