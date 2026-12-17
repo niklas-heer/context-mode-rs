@@ -21,7 +21,7 @@ format was checked with a real model.
 | VS Code | Docs: hooks reference (2026-12-15), settings reference | 2026-12-17 | The input field names of the built-in tools, and `additionalContext` on a prompt |
 | Kiro | Docs: hook types, actions, tools, permissions | 2026-12-17 | Input field names of the built-in tools |
 | ZCode | Docs and source at `82a618d` | 2026-12-17 | None known |
-| Pi 1.10.0 | Docs installed with the package | 2026-12-17 | None known |
+| Pi 1.10.0 | Run. Docs installed with the package | 2026-12-17 | None known |
 | OMP | Types on `main` | 2026-12-17 | None known |
 | OpenCode 1.19.6 | Docs and source at tag `v1.19.6` | 2026-12-17 | None known |
 | OpenCode 2 | Types on the development branch | 2026-12-17 | The shape of `result`, and how a prompt takes extra text |
@@ -82,7 +82,7 @@ Notes:
 - **Claude Code** checks the shape of `updatedToolOutput` against the tool. The adapter copies the original result and replaces only its text:
   `stdout` for Bash (and empties `stderr`), `file.content` for Read, `content` for Grep, the text blocks for MCP tools. A failed tool cannot be
   replaced. Above 30,000 characters of shell output, `stdout` has only the start, and `persistedOutputPath` names a file with all of it. The adapter
-  passes the path on when it is in a `tool-results` directory below the directory of `transcript_path`. The hook reads the file when its size is
+  passes the path on when it is in `<session>/tool-results` next to the transcript `<session>.jsonl`. The hook reads the file when its size is
   `persistedOutputSize` and it starts with `stdout`, apart from empty lines at the start, which the agent leaves out. A replacement drops `persistedOutputPath` and `persistedOutputSize`, because the agent would
   otherwise add its own preview. Nothing is printed for `PreCompact`, because the agent would take it as instructions for the summary.
 - **Codex** has no field that replaces an MCP result. A reply `{"continue": false, "stopReason": …, "reason": <text>}` puts `reason` in
@@ -128,6 +128,9 @@ replaces their `data` with an empty string.
 | `tool_result` | `{"toolName": "bash", "toolCallId": "t1", "input": {…}, "content": [{"type": "text", "text": "…"}], "details": {…}, "isError": false}` | `replace`: return `{"content": [{"type": "text", "text": text}], "details": details}`. `inject`: append one text block |
 | `session_compact` | `{"reason": "manual" \| "threshold" \| "overflow"}` | none. The next `before_agent_start` gets the state block |
 
+Pi shows the last 2,000 lines or 50 KB of a shell output. `details.truncation` then has `truncated: true`, the shown text in `content` and the
+size of everything in `totalBytes`. `details.fullOutputPath` names a file `pi-bash-….log` with all of it, which the hook reads.
+
 `cwd` is `ctx.cwd` and `session` is `ctx.sessionManager.getSessionId()`. A `before_agent_start` with `messageType: "custom"` has no prompt and can be
 skipped. Parallel calls each have their own `tool_call`.
 
@@ -141,6 +144,9 @@ The names and payloads are the same as on Pi, with these differences:
 | `session_compact` | There is no `reason`. `{}` is enough |
 | `session_start` | `{}` is enough. A missing `reason` counts as `startup` |
 
+A shortened shell output has `details.meta.truncation`. It names an artifact of the session and no file, so such a result is stored as it is and not
+replaced.
+
 ### OpenCode 1
 
 A hook function gets two arguments. The shim sends them as `{"input": …, "output": …}`. `session` is `input.sessionID`, and `cwd` is the plugin
@@ -153,6 +159,9 @@ input's `directory`.
 | `tool.execute.after` | `{"input": {"tool", "sessionID", "callID", "args": {…}}, "output": {"title", "output": "…", "metadata": {…}}}` | `replace`: set `output.output`. `inject`: append to `output.output` after an empty line |
 | `session.created` | `{"type": "session.created"}` | none |
 | `experimental.session.compacting` | `{"input": {"sessionID"}}` | `inject`: push to `output.context` |
+
+A shortened output has the path of a file in `tool-output` as `metadata.outputPath`. The shell tool shows the end of the output behind a note with that
+path, and the other tools show the start in front of one. The hook reads the file.
 
 ### OpenCode 2
 

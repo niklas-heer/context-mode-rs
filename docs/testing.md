@@ -114,7 +114,7 @@ when this page names a test that does not exist. When you add a test, add it to 
 | HK-3 | `gp03_routing::downloads_to_the_context_are_denied_where_output_cannot_be_replaced`, `gp03_routing::build_tools_are_denied_where_output_cannot_be_replaced`, `gp03_routing::downloads_and_builds_run_where_output_can_be_replaced`, `gp03_routing::printing_a_large_file_whole_is_denied`, `gp03_routing::a_denial_names_calls_the_agent_can_make`, `gp03_routing::large_reads_need_a_range`, `gp03_routing::the_read_limit_is_exact`, `gp03_routing::web_fetches_go_through_the_index`, `gp03_routing::a_user_deny_rule_cannot_be_hidden_behind_shell_syntax`, `gp03_routing::user_rules_cover_reads_and_fetches`, `gp03_routing::user_rules_also_stop_ctx_execute_and_ctx_batch`, `gp03_routing::project_settings_count_too`, `gp03_routing::a_vanished_working_directory_lets_the_call_continue` | User rules are tested in the Claude Code format only |
 | HK-4 | `gp03_routing::downloads_to_the_context_are_denied_where_output_cannot_be_replaced`, `gp03_routing::text_about_curl_is_not_a_call_to_curl`, `gp03_routing::a_file_is_found_through_cd_and_absolute_paths`, `gp03_routing::a_user_deny_rule_cannot_be_hidden_behind_shell_syntax` | |
 | HK-5 | `gp03_routing::a_user_deny_rule_cannot_be_hidden_behind_shell_syntax` | |
-| HK-6 | `gp01_install::the_installed_hook_replaces_a_large_result`, `gp03_routing::a_large_result_is_stored_and_replaced_where_the_agent_allows_it`, `gp03_routing::output_that_claude_code_cut_is_stored_whole`, `gp03_routing::large_results_of_other_mcp_servers_are_replaced`, `gp03_routing::a_replacement_keeps_the_shape_of_the_result`, `gp03_routing::some_results_are_never_replaced`, `gp03_routing::a_skill_behind_a_symlink_stays_whole`, `gp03_routing::the_trigger_is_exact_and_safe_for_wide_characters`, `lifecycle::claude_code_session` and ten more | |
+| HK-6 | `gp01_install::the_installed_hook_replaces_a_large_result`, `gp03_routing::a_large_result_is_stored_and_replaced_where_the_agent_allows_it`, `gp03_routing::output_that_claude_code_cut_is_stored_whole`, `gp03_routing::output_that_pi_or_opencode_cut_is_stored_whole`, `gp03_routing::large_results_of_other_mcp_servers_are_replaced`, `gp03_routing::a_replacement_keeps_the_shape_of_the_result`, `gp03_routing::some_results_are_never_replaced`, `gp03_routing::a_skill_behind_a_symlink_stays_whole`, `gp03_routing::the_trigger_is_exact_and_safe_for_wide_characters`, `lifecycle::claude_code_session` and ten more | |
 | HK-7 | `gp03_routing::a_replacement_that_was_read_back_is_not_tried_again` | Claude Code only |
 | HK-8 | `gp03_routing::a_subagent_gets_an_alternative_it_can_call`, `gp03_routing::a_denied_subagent_is_told_what_it_can_do`, `gp03_routing::a_main_thread_with_an_agent_type_is_no_subagent` | Claude Code only, because the other agents report no subagent type that a test can rely on |
 | HK-9 | `gp03_routing::every_call_of_a_parallel_batch_is_checked` | |
@@ -379,9 +379,9 @@ descriptions are ours. `docs/provenance.md` explains why no test code was copied
 These behaviours have no test:
 
 - **Other systems than Linux.** Process checks read `/proc`, and the sandbox tests expect bubblewrap or Landlock.
-- **Real agents.** Event formats come from public documentation. No test starts an agent program or a model. Two agents were tried
-  by hand with a fake model server on localhost: Claude Code 2.1.351 and Codex 0.178.0. Setup, the MCP server, stored results, denials and the state
-  after a compaction worked in both.
+- **Real agents.** Event formats come from public documentation. No test starts an agent program or a model. Three agents were tried
+  by hand with a fake model server on localhost: Claude Code 2.1.351, Codex 0.178.0 and Pi 1.10.0. Setup, our tools, stored results and denials worked
+  in all three. The state after a compaction was tried in the first two.
 - **User rules of other agents than Claude Code.** Their rule formats need a fixture per agent.
 - **Time budgets.** The suite shares its machine with other work, so they belong to a benchmark: `mise run bench -- --check`
   ([benchmarks.md](benchmarks.md)). Nothing runs it automatically.
